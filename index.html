@@ -1,0 +1,2556 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Virtual Office — Ad Publisher & AI Command Suite</title>
+    <!-- Tailwind CSS untuk antarmuka kontrol minimalis di atas kanvas 3D -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls untuk navigasi kamera 3D interaktif -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Supabase JS SDK v2 untuk koneksi Realtime Database -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #0b1120;
+            user-select: none;
+        }
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .glass-pill {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+        .cam-btn {
+            transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .cam-btn:hover {
+            transform: translateY(-2px);
+            background: rgba(56, 189, 248, 0.28);
+            border-color: rgba(56, 189, 248, 0.6);
+        }
+        .cam-btn.active {
+            background: linear-gradient(135deg, #0ea5e9, #6366f1);
+            border-color: rgba(255, 255, 255, 0.45);
+            color: #ffffff;
+            box-shadow: 0 4px 16px rgba(14, 165, 233, 0.45);
+        }
+        .cam-btn.boss-btn.active {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            box-shadow: 0 4px 16px rgba(245, 158, 11, 0.45);
+        }
+        /* Custom scrollbar tipis untuk panel dashboard */
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.3);
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.35);
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container">
+        <!-- Indikator Status Kantor Virtual Aktif & Koneksi Supabase (Pojok Kiri Atas) -->
+        <div class="fixed top-4 left-4 z-20 flex flex-col gap-2 max-w-[92vw] sm:max-w-md">
+            <div class="glass-pill px-4 py-2.5 rounded-2xl flex items-center gap-3 shadow-xl">
+                <span class="relative flex h-3 w-3 shrink-0">
+                    <span id="status-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span id="status-dot" class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+                </span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold tracking-wider uppercase text-sky-400">Ad Publisher 3D HQ</span>
+                        <span id="db-mode-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">Autonomous Engine</span>
+                    </div>
+                    <div id="activity-ticker" class="text-xs text-slate-200 font-medium mt-0.5 truncate">👑 Bos & 🤖 AI Manager menyetujui strategi High-CPC di Executive Suite...</div>
+                </div>
+            </div>
+
+            <!-- Bar Metrik Ringkas Publisher Iklan (Selalu Terlihat & Ringan) -->
+            <div class="glass-pill px-3.5 py-2 rounded-2xl grid grid-cols-4 gap-2 text-center shadow-lg">
+                <div>
+                    <div class="text-[10px] text-slate-400 uppercase font-semibold">Est. Hari Ini</div>
+                    <div id="metric-revenue" class="text-xs sm:text-sm font-bold text-emerald-400">$148.60</div>
+                </div>
+                <div>
+                    <div class="text-[10px] text-slate-400 uppercase font-semibold">Page RPM</div>
+                    <div id="metric-rpm" class="text-xs sm:text-sm font-bold text-sky-400">$8.75</div>
+                </div>
+                <div>
+                    <div class="text-[10px] text-slate-400 uppercase font-semibold">Ad CTR</div>
+                    <div id="metric-ctr" class="text-xs sm:text-sm font-bold text-amber-400">3.42%</div>
+                </div>
+                <div>
+                    <div class="text-[10px] text-slate-400 uppercase font-semibold">Artikel Live</div>
+                    <div id="metric-articles" class="text-xs sm:text-sm font-bold text-purple-400">42</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Kontrol Dashboard, Setup GitHub+Vercel+Supabase, & Pencahayaan (Pojok Kanan Atas) -->
+        <div class="fixed top-4 right-4 z-20 flex flex-wrap justify-end gap-2 max-w-[92vw]">
+            <button id="btn-toggle-dashboard" onclick="toggleDashboardDrawer()" class="glass-pill cam-btn active px-3.5 py-2 rounded-xl text-xs font-semibold text-white flex items-center gap-1.5 shadow-lg cursor-pointer">
+                <span>📊</span> Command Dashboard
+            </button>
+            <button onclick="openDeployModal()" class="glass-pill cam-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-emerald-300 border-emerald-500/30 flex items-center gap-1.5 shadow-lg cursor-pointer">
+                <span>☁️</span> Supabase & Deploy
+            </button>
+            <button id="btn-auto-orbit" onclick="toggleAutoOrbit()" class="glass-pill cam-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 flex items-center gap-1.5 shadow-lg cursor-pointer">
+                <span>🔄</span> Orbit
+            </button>
+            <button id="btn-day" onclick="setLightingMode('day')" class="glass-pill cam-btn active px-3 py-2 rounded-xl text-xs font-semibold text-white flex items-center gap-1.5 shadow-lg cursor-pointer">
+                <span>☀️</span> Siang
+            </button>
+            <button id="btn-night" onclick="setLightingMode('night')" class="glass-pill cam-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 flex items-center gap-1.5 shadow-lg cursor-pointer">
+                <span>🌙</span> Malam
+            </button>
+        </div>
+
+        <!-- Panel Samping Ad Publisher Command Dashboard (Collapsible) -->
+        <aside id="command-drawer" class="fixed top-20 right-4 bottom-20 w-80 sm:w-96 z-20 glass-pill rounded-3xl shadow-2xl flex flex-col overflow-hidden transition-all duration-300 translate-x-0 opacity-100">
+            <!-- Header Drawer -->
+            <div class="px-4 py-3.5 border-b border-white/10 flex items-center justify-between bg-slate-900/50">
+                <div>
+                    <h2 class="text-sm font-bold text-white flex items-center gap-1.5">
+                        <span>🏢</span> Ad Publisher Command Center
+                    </h2>
+                    <p class="text-[11px] text-slate-400">Klik karakter di 3D atau kendalikan tim agen</p>
+                </div>
+                <button onclick="toggleDashboardDrawer()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-white/10 text-xs cursor-pointer">✕</button>
+            </div>
+
+            <!-- Tab Navigasi Dashboard -->
+            <div class="grid grid-cols-3 gap-1 p-2 bg-slate-950/40 border-b border-white/10 text-xs font-semibold">
+                <button id="tab-btn-agents" onclick="switchDashboardTab('agents')" class="py-1.5 px-2 rounded-xl bg-sky-500 text-white cursor-pointer">👥 Tim Agen (8)</button>
+                <button id="tab-btn-approvals" onclick="switchDashboardTab('approvals')" class="py-1.5 px-2 rounded-xl text-slate-300 hover:bg-white/5 cursor-pointer relative">
+                    👑 Approval <span id="approval-badge" class="ml-1 px-1.5 py-0.2 bg-amber-500 text-slate-950 rounded-full text-[10px] font-bold">2</span>
+                </button>
+                <button id="tab-btn-logs" onclick="switchDashboardTab('logs')" class="py-1.5 px-2 rounded-xl text-slate-300 hover:bg-white/5 cursor-pointer">📜 Live Log</button>
+            </div>
+
+            <!-- Konten Tab Dashboard -->
+            <div class="flex-1 overflow-y-auto p-3.5 custom-scroll space-y-3">
+                <!-- TAB 1: STATUS BOS, AI MANAGER & 6 AGEN -->
+                <div id="tab-agents" class="space-y-2.5">
+                    <!-- Quick Command Bos -->
+                    <div class="p-3 rounded-2xl bg-gradient-to-br from-amber-500/15 to-orange-600/10 border border-amber-400/25">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold text-amber-300">👑 Perintah Cepat Bos (Owner)</span>
+                            <span id="engine-state-label" class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">AUTO-PILOT ON</span>
+                        </div>
+                        <div class="mb-2">
+                            <input id="boss-niche-input" type="text" placeholder="Instruksi Niche Bos (cth: Cloud AI & FinTech)..." class="w-full px-2.5 py-1.5 rounded-xl bg-slate-950/80 border border-white/15 text-[11px] text-white placeholder-slate-400 focus:outline-none focus:border-amber-400">
+                        </div>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button id="btn-run-cycle" onclick="triggerBossCycle()" class="py-1.5 px-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] transition cursor-pointer">
+                                ⚡ Jalankan Siklus AI
+                            </button>
+                            <button onclick="toggleAutoPilot()" id="btn-autopilot" class="py-1.5 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-[11px] border border-white/10 transition cursor-pointer">
+                                ⏸️ Jeda Auto-Pilot
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Daftar Kartu Karakter Kantor -->
+                    <div id="agents-list-container" class="space-y-2"></div>
+                </div>
+
+                <!-- TAB 2: ANTREAN PERSETUJUAN BOS (BOSS APPROVALS) -->
+                <div id="tab-approvals" class="hidden space-y-2.5">
+                    <div class="text-[11px] text-slate-300 bg-slate-800/60 p-2.5 rounded-xl border border-white/10">
+                        AI Manager mengajukan draf artikel High-CPC dan optimasi slot iklan untuk disetujui Bos sebelum terbit otomatis.
+                    </div>
+                    <div id="approvals-list-container" class="space-y-2.5"></div>
+                </div>
+
+                <!-- TAB 3: LIVE ACTIVITY LOGS -->
+                <div id="tab-logs" class="hidden space-y-2">
+                    <div id="logs-list-container" class="space-y-2"></div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Modal Setup GitHub + Vercel + Supabase (Siap Copy-Paste & Koneksi Langsung) -->
+        <div id="deploy-modal" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
+            <div class="glass-pill w-full max-w-2xl rounded-3xl shadow-2xl border border-white/20 overflow-hidden flex flex-col max-h-[90vh]">
+                <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between bg-slate-900/70">
+                    <div>
+                        <h3 class="text-base font-bold text-white">☁️ Integrasi GitHub + Vercel + Supabase</h3>
+                        <p class="text-xs text-slate-400">Hubungkan database Supabase langsung atau salin skema SQL untuk deployment</p>
+                    </div>
+                    <button onclick="closeDeployModal()" class="text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-white/10 cursor-pointer">✕</button>
+                </div>
+
+                <div class="p-5 overflow-y-auto custom-scroll space-y-4 text-xs text-slate-200">
+                    <!-- Form Koneksi Supabase Langsung -->
+                    <div class="p-4 rounded-2xl bg-slate-900/75 border border-sky-500/30 space-y-3">
+                        <div class="font-bold text-sky-400 text-sm">1. Koneksi Langsung ke Project Supabase Bos</div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Supabase Project URL</label>
+                                <input id="input-sb-url" type="text" placeholder="https://xxxx.supabase.co" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white focus:outline-none focus:border-sky-400">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Supabase Anon Public Key</label>
+                                <input id="input-sb-key" type="password" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white focus:outline-none focus:border-sky-400">
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <span id="sb-connection-msg" class="text-[11px] text-slate-400">Status: Menggunakan mode Autonomous Local Engine</span>
+                            <div class="flex gap-2">
+                                <button onclick="disconnectSupabase()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold cursor-pointer">Reset</button>
+                                <button onclick="connectSupabase()" class="px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold cursor-pointer">Simpan & Hubungkan</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Skema SQL Supabase -->
+                    <div class="p-4 rounded-2xl bg-slate-900/75 border border-white/10 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-amber-300 text-sm">2. Jalankan SQL ini di Supabase SQL Editor</span>
+                            <button onclick="copyTextFromEl('sql-schema-code', this)" class="px-3 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/30 font-semibold cursor-pointer">📋 Salin SQL</button>
+                        </div>
+                        <pre id="sql-schema-code" class="p-3 rounded-xl bg-slate-950 text-emerald-300 font-mono text-[11px] overflow-x-auto leading-relaxed select-all">-- Tabel Status 8 Karakter Kantor Virtual Ad Publisher
+create table if not exists office_agents (
+  id text primary key,
+  name text not null,
+  role text not null,
+  status text default 'working',
+  current_task text,
+  kpi_label text,
+  kpi_value text,
+  updated_at timestamptz default now()
+);
+
+-- Tabel Antrean Persetujuan Bos (Boss Approvals)
+create table if not exists boss_approvals (
+  id uuid default gen_random_uuid() primary key,
+  title text not null,
+  category text not null,
+  est_rpm text,
+  submitted_by text,
+  status text default 'pending',
+  created_at timestamptz default now()
+);
+
+-- Tabel Live Activity Logs
+create table if not exists office_logs (
+  id uuid default gen_random_uuid() primary key,
+  agent_name text not null,
+  message text not null,
+  created_at timestamptz default now()
+);</pre>
+                    </div>
+
+                    <!-- Panduan Singkat GitHub + Vercel + Backend API -->
+                    <div class="p-4 rounded-2xl bg-slate-900/75 border border-white/10 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-purple-300 text-sm">3. Konfigurasi vercel.json (100% Kompatibel Paket Gratis)</span>
+                            <button onclick="copyTextFromEl('vercel-json-code', this)" class="px-3 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-400/30 font-semibold cursor-pointer">📋 Salin vercel.json</button>
+                        </div>
+                        <pre id="vercel-json-code" class="p-3 rounded-xl bg-slate-950 text-purple-300 font-mono text-[11px] overflow-x-auto select-all">{
+  "version": 2,
+  "rewrites": [
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
+}</pre>
+                        <div class="p-3 rounded-xl bg-slate-950/90 border border-emerald-500/25 space-y-1.5">
+                            <div class="font-bold text-emerald-300 text-xs">4. Daftar Environment Variables di Vercel Project Settings:</div>
+                            <ul class="text-[11px] text-slate-300 font-mono space-y-1 list-disc pl-4">
+                                <li>GEMINI_API_KEY = <span class="text-slate-400">AIzaSy... (Gratis dari Google AI Studio)</span></li>
+                                <li>SUPABASE_URL = <span class="text-slate-400">https://xxxx.supabase.co</span></li>
+                                <li>SUPABASE_SERVICE_ROLE_KEY = <span class="text-slate-400">eyJhbGci... (Kunci server Supabase)</span></li>
+                                <li>WP_SITE_URL = <span class="text-slate-400">https://domainpublisherbos.com (Opsional Auto-Publish WP)</span></li>
+                                <li>WP_USER &amp; WP_APP_PASSWORD = <span class="text-slate-400">Username &amp; Application Password WordPress</span></li>
+                            </ul>
+                        </div>
+                        <div class="p-3 rounded-xl bg-sky-950/50 border border-sky-500/25 space-y-1 text-[11px] text-slate-300 leading-relaxed">
+                            <div class="font-bold text-sky-300">5. Cara Jalan Otomatis Per 6 Jam (100% Gratis Tanpa Browser):</div>
+                            <p>1. Push 3 file (<code class="text-sky-300">index.html</code>, <code class="text-sky-300">vercel.json</code>, dan <code class="text-sky-300">api/agent-cycle.js</code>) ke GitHub lalu deploy gratis di <strong class="text-white">Vercel.com</strong>.</p>
+                            <p>2. Daftar gratis di <strong class="text-white">cron-job.org</strong>, buat jadwal baru setiap <strong class="text-amber-300">6 jam</strong> yang mengarah ke URL: <code class="text-emerald-300">https://domain-bos.vercel.app/api/agent-cycle</code>.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal Preview Draf Artikel Asli Hasil Kerja Agen -->
+        <div id="article-preview-modal" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
+            <div class="glass-pill w-full max-w-xl rounded-3xl shadow-2xl border border-white/20 overflow-hidden flex flex-col max-h-[85vh]">
+                <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between bg-slate-900/80">
+                    <div>
+                        <span id="preview-art-cat" class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">SEO ARTICLE</span>
+                        <h3 id="preview-art-title" class="text-sm font-bold text-white mt-1">Judul Artikel</h3>
+                    </div>
+                    <button onclick="closeArticlePreview()" class="text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-white/10 cursor-pointer">✕</button>
+                </div>
+                <div id="preview-art-body" class="p-5 overflow-y-auto custom-scroll text-xs text-slate-200 leading-relaxed whitespace-pre-line"></div>
+                <div class="px-5 py-3 border-t border-white/10 bg-slate-900/70 flex justify-end gap-2">
+                    <button onclick="closeArticlePreview()" class="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer">Tutup</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Toast Notifikasi Non-Blocking -->
+        <div id="toast-box" class="fixed bottom-20 left-4 z-30 pointer-events-none transition-all duration-300 opacity-0 translate-y-2">
+            <div id="toast-text" class="glass-pill px-4 py-2.5 rounded-2xl text-xs font-semibold text-white shadow-xl border border-sky-400/40"></div>
+        </div>
+
+        <!-- Kontrol Sudut Kamera Cepat (Bawah Tengah) -->
+        <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-10 w-max max-w-[96vw]">
+            <div class="glass-pill px-2.5 py-2 rounded-2xl flex items-center gap-1.5 sm:gap-2 overflow-x-auto shadow-2xl">
+                <button onclick="setCameraPreset('overview', this)" class="cam-btn active px-3 py-2 rounded-xl text-xs font-semibold text-white whitespace-nowrap cursor-pointer">
+                    🏢 Diorama Utama
+                </button>
+                <button onclick="setCameraPreset('boss', this)" class="cam-btn boss-btn px-3 py-2 rounded-xl text-xs font-semibold text-amber-200 whitespace-nowrap cursor-pointer">
+                    👑 Ruang Bos & AI
+                </button>
+                <button onclick="setCameraPreset('workstations', this)" class="cam-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 whitespace-nowrap cursor-pointer">
+                    💻 4 Agen Meja Kerja
+                </button>
+                <button onclick="setCameraPreset('meeting', this)" class="cam-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 whitespace-nowrap cursor-pointer">
+                    📊 Lounge & Meeting
+                </button>
+                <button onclick="setCameraPreset('pantry', this)" class="cam-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 whitespace-nowrap cursor-pointer">
+                    ☕ Pantry & Server
+                </button>
+                <button onclick="setCameraPreset('follow', this)" class="cam-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 whitespace-nowrap cursor-pointer">
+                    🤖 Ikuti AI Manager
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // INISIALISASI GLOBAL THREE.JS & STATE
+        // ==========================================
+        let scene, camera, renderer, controls;
+        let clock = new THREE.Clock();
+
+        // Koleksi objek animasi aktif
+        const animatedScreens = [];
+        const seatedAgents = [];
+        const roamingAgents = [];
+        const clickableCharacters = []; // Untuk interaksi klik karakter 3D
+        const officeObstacles = []; // Kotak batas (AABB) dinding sekat & furnitur agar agen tidak menabrak
+        const floatingBubbles = [];
+        const floatingMotes = [];
+        const cityClouds = [];
+        let bossCharacter = null;
+        let aiManagerCharacter = null;
+        let ceilingFan = null;
+        let printerHead = null;
+        let coffeeSteamParticles = [];
+        let cameraMode = 'overview';
+        let autoOrbitEnabled = false;
+        let autoPilotRunning = true;
+
+        // State Operasional Ad Publisher & Koneksi Supabase
+        let supabaseClient = null;
+        const publisherMetrics = {
+            revenue: 148.60,
+            rpm: 8.75,
+            ctr: 3.42,
+            articles: 42
+        };
+
+        const officeTeamState = [
+            { id: 'boss', name: '👑 Bos (Owner / CEO)', role: 'Executive Decision & Approval', status: 'Executive Suite', task: 'Memantau RPM & menyetujui kampanye High-CPC', kpi: 'Target Harian: $200', camera: 'boss', accent: 'amber' },
+            { id: 'ai_manager', name: '🤖 AI Manager', role: 'Autonomous Orchestrator', status: 'Koordinasi Aktif', task: 'Menyinkronkan alur riset SEO ke produksi artikel', kpi: 'Efisiensi: 98.4%', camera: 'follow', accent: 'sky' },
+            { id: 'agent_1', name: '🔍 Agen 1 — SEO Strategist', role: 'High-CPC Keyword Research', status: 'Riset Niche', task: 'Analisis keyword Finance & Tech ($14.20 eCPM)', kpi: '18 Keyword Siap', camera: 'workstations', accent: 'sky' },
+            { id: 'agent_2', name: '✍️ Agen 2 — AI Writer', role: 'Content & Media Production', status: 'Menulis Artikel', task: 'Menyusun artikel pilar 1.800 kata + gambar', kpi: '4 Artikel/Hari', camera: 'workstations', accent: 'purple' },
+            { id: 'agent_3', name: '🚀 Agen 3 — Traffic Lead', role: 'Social & Organic Acquisition', status: 'Distribusi Trafik', task: 'Push distribusi ke Pinterest, X & Discover', kpi: '+34% Sesi Aktif', camera: 'workstations', accent: 'emerald' },
+            { id: 'agent_4', name: '💰 Agen 4 — AdOps Yield', role: 'AdSense / AdX Optimization', status: 'Optimasi Slot', task: 'A/B testing sticky anchor & in-article ads', kpi: 'RPM $8.75', camera: 'workstations', accent: 'amber' },
+            { id: 'agent_5', name: '🛡️ Agen 5 — Policy Guard', role: 'Brand Safety & IVT Audit', status: 'Patroli Keamanan', task: 'Filter bot traffic & audit kepatuhan kebijakan', kpi: 'IVT 0.02% (Aman)', camera: 'overview', accent: 'rose' },
+            { id: 'agent_6', name: '📈 Agen 6 — Analytics Lead', role: 'Revenue & GA4 Reporting', status: 'Audit Laporan', task: 'Rekap performa domain & laporan ke Bos', kpi: 'CTR 3.42%', camera: 'meeting', accent: 'teal' }
+        ];
+
+        let bossApprovalsList = [
+            {
+                id: 'app-1',
+                title: 'Strategi Cloud FinTech & AI Enterprise: Panduan Arsitektur Hemat Biaya 2026',
+                category: 'Content & SEO (High-CPC)',
+                estRpm: '$13.80',
+                by: 'Agen 1 & Agen 2',
+                content: '1. Pendahuluan\nTransformasi infrastruktur keuangan berbasis AI mendorong perusahaan mengadopsi arsitektur multi-cloud yang efisien.\n\n2. Optimasi Biaya Komputasi AI\nDengan memanfaatkan serverless inference dan auto-scaling, biaya operasional dapat ditekan hingga 42% tanpa mengorbankan latensi.\n\n3. Strategi Monetisasi & Kepatuhan\nPenempatan unit iklan kontekstual di segmen B2B FinTech terbukti menghasilkan nilai eCPM tertinggi di jaringan periklanan.'
+            },
+            {
+                id: 'app-2',
+                title: 'Aktifkan Vignette & Header Bidding Slot #2',
+                category: 'AdOps Yield',
+                estRpm: '+18% RPM',
+                by: 'Agen 4 (AdOps)',
+                content: 'Rekomendasi Optimasi AdOps:\n- Mengaktifkan format Vignette pada transisi antar-artikel untuk trafik mobile.\n- Menambahkan mitra Header Bidding Prebid.js pada slot in-article paragraf ke-3.\n- Proyeksi peningkatan Page RPM sebesar +18% dengan skor Core Web Vitals tetap hijau (>92).'
+            }
+        ];
+
+        let activityLogsList = [
+            { time: 'Baru saja', agent: '👑 Bos & 🤖 AI Manager', msg: 'Menyetujui strategi konten High-CPC di Executive Suite.' },
+            { time: '1 mnt lalu', agent: '💰 Agen 4 (AdOps)', msg: 'Optimasi Header Bidding menaikkan RPM halaman ke $8.75.' },
+            { time: '3 mnt lalu', agent: '✍️ Agen 2 (Writer)', msg: 'Draf artikel lolos skor readability & kebijakan Google AdSense.' }
+        ];
+
+        // Pencahayaan utama untuk transisi Siang / Malam
+        let ambientLight, hemiLight, dirLight, warmLamp1, warmLamp2, bossSuiteLight, serverGlowLight;
+        const windowPanes = [];
+
+        // Target interpolasi kamera halus
+        let targetCamPos = new THREE.Vector3(12.5, 10.5, 13.5);
+        let targetLookAt = new THREE.Vector3(0, 1.0, 0);
+        let isTransitioningCamera = false;
+
+        // ==========================================
+        // HELPER GEOMETRI SUPER-SMOOTH & TEKSTUR PROSEDURAL
+        // ==========================================
+        function registerObstacle(minX, maxX, minZ, maxZ) {
+            officeObstacles.push({ minX, maxX, minZ, maxZ });
+        }
+
+        function resolveAgentCollision(pos, radius = 0.34) {
+            // 1. Batas dinding luar ruangan kantor
+            pos.x = Math.max(-7.6, Math.min(7.6, pos.x));
+            pos.z = Math.max(-6.1, Math.min(6.1, pos.z));
+
+            // 2. Tolak karakter keluar jika menyentuh kotak batas dinding sekat atau furnitur
+            for (let i = 0; i < officeObstacles.length; i++) {
+                const ob = officeObstacles[i];
+                const closestX = Math.max(ob.minX, Math.min(pos.x, ob.maxX));
+                const closestZ = Math.max(ob.minZ, Math.min(pos.z, ob.maxZ));
+
+                const dx = pos.x - closestX;
+                const dz = pos.z - closestZ;
+                const distSq = dx * dx + dz * dz;
+
+                if (distSq < radius * radius) {
+                    const dist = Math.sqrt(distSq);
+                    if (dist > 0.0001) {
+                        const overlap = radius - dist;
+                        pos.x += (dx / dist) * overlap;
+                        pos.z += (dz / dist) * overlap;
+                    } else {
+                        // Jika tepat di tepi, dorong ke arah jalur terdekat
+                        const penLeft = Math.abs(pos.x - ob.minX);
+                        const penRight = Math.abs(ob.maxX - pos.x);
+                        const penTop = Math.abs(pos.z - ob.minZ);
+                        const penBottom = Math.abs(ob.maxZ - pos.z);
+                        const minPen = Math.min(penLeft, penRight, penTop, penBottom);
+                        if (minPen === penLeft) pos.x = ob.minX - radius;
+                        else if (minPen === penRight) pos.x = ob.maxX + radius;
+                        else if (minPen === penTop) pos.z = ob.minZ - radius;
+                        else pos.z = ob.maxZ + radius;
+                    }
+                }
+            }
+        }
+
+        function createSmoothBox(width, height, depth, radius = 0.06, smoothness = 4) {
+            const shape = new THREE.Shape();
+            const eps = 0.00001;
+            const r = Math.min(radius, width / 2 - eps, height / 2 - eps, depth / 2 - eps);
+            const w = width - r * 2;
+            const h = height - r * 2;
+
+            shape.absarc(eps, eps, eps, -Math.PI / 2, -Math.PI, true);
+            shape.absarc(eps, h, eps, Math.PI, Math.PI / 2, true);
+            shape.absarc(w, h, eps, Math.PI / 2, 0, true);
+            shape.absarc(w, eps, eps, 0, -Math.PI / 2, true);
+
+            const geometry = new THREE.ExtrudeGeometry(shape, {
+                depth: depth - r * 2,
+                bevelEnabled: true,
+                bevelSegments: smoothness,
+                steps: 1,
+                bevelSize: r,
+                bevelThickness: r,
+                curveSegments: smoothness * 2
+            });
+            geometry.center();
+            geometry.computeVertexNormals();
+            return geometry;
+        }
+
+        function createWoodTexture(baseHex = '#e6c39c', grainHex = '#cfa475') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = baseHex;
+            ctx.fillRect(0, 0, 256, 256);
+
+            ctx.strokeStyle = grainHex;
+            ctx.globalAlpha = 0.25;
+            for (let i = 0; i < 42; i++) {
+                ctx.lineWidth = 1 + Math.random() * 2.5;
+                ctx.beginPath();
+                const y = i * 6;
+                ctx.moveTo(0, y);
+                ctx.bezierCurveTo(85, y + (Math.random() - 0.5) * 8, 170, y + (Math.random() - 0.5) * 8, 256, y);
+                ctx.stroke();
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createFabricTexture(baseHex = '#64748b', dotHex = '#475569') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = baseHex;
+            ctx.fillRect(0, 0, 128, 128);
+            ctx.fillStyle = dotHex;
+            ctx.globalAlpha = 0.18;
+            for (let x = 0; x < 128; x += 4) {
+                for (let y = 0; y < 128; y += 4) {
+                    if ((x + y) % 8 === 0) ctx.fillRect(x, y, 2, 2);
+                }
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(4, 4);
+            return tex;
+        }
+
+        function createFloorTileTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#e8edf3';
+            ctx.fillRect(0, 0, 512, 512);
+
+            ctx.fillStyle = '#dde4ed';
+            ctx.fillRect(0, 0, 256, 256);
+            ctx.fillRect(256, 256, 256, 256);
+
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(1, 1, 254, 254);
+            ctx.strokeRect(257, 257, 254, 254);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(7, 7);
+            return texture;
+        }
+
+        function createDynamicScreenTexture(type, accentColor) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 320;
+            canvas.height = 200;
+            const ctx = canvas.getContext('2d');
+            const texture = new THREE.CanvasTexture(canvas);
+
+            animatedScreens.push({
+                canvas,
+                ctx,
+                texture,
+                type,
+                accentColor,
+                phase: Math.random() * Math.PI * 2
+            });
+
+            return texture;
+        }
+
+        function createFloatingBubble(emoji, bgColor = '#0f172a') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = bgColor;
+            ctx.beginPath();
+            ctx.roundRect(16, 12, 96, 82, 26);
+            ctx.fill();
+
+            ctx.lineWidth = 5;
+            ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(52, 94);
+            ctx.lineTo(64, 114);
+            ctx.lineTo(76, 94);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.font = '46px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(emoji, 64, 54);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+            const sprite = new THREE.Sprite(mat);
+            sprite.scale.set(0.58, 0.58, 1);
+            return sprite;
+        }
+
+        function createSuiteSignTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 96;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#090d16';
+            ctx.beginPath();
+            ctx.roundRect(4, 4, 504, 88, 22);
+            ctx.fill();
+
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            ctx.fillStyle = '#fbbf24';
+            ctx.font = 'bold 28px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('👑 CEO & AI COMMAND SUITE', 256, 49);
+
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // ==========================================
+        // PEMBENTUKAN KARAKTER 3D STYLIZED (BOS, AI MANAGER, & 6 AGEN)
+        // ==========================================
+        function createStylizedCharacter(options) {
+            const {
+                shirtColor,
+                pantsColor,
+                skinColor = 0xffdbac,
+                hairColor = 0x1e293b,
+                isSeated = false,
+                role = 'agent', // 'boss' | 'aimanager' | 'agent'
+                bubbleEmoji = '💻',
+                bubbleBg = '#0f172a'
+            } = options;
+
+            const group = new THREE.Group();
+
+            const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.42 });
+            const shirtMat = new THREE.MeshStandardMaterial({
+                color: shirtColor,
+                roughness: role === 'aimanager' ? 0.25 : 0.55,
+                metalness: role === 'aimanager' ? 0.45 : 0.05
+            });
+            const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.65 });
+            const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.6 });
+            const shoeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35 });
+
+            // Torso halus
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.58, 24), shirtMat);
+            torso.position.y = isSeated ? 0.72 : 0.96;
+            torso.castShadow = true;
+            group.add(torso);
+
+            // Kerah kemeja putih
+            const collar = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.11, 0.13, 0.08, 18),
+                new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 })
+            );
+            collar.position.y = isSeated ? 1.01 : 1.25;
+            group.add(collar);
+
+            // Aksesori khusus BOS: Dasi emas & lapel blazer
+            if (role === 'boss') {
+                const tieMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.5 });
+                const tie = new THREE.Mesh(createSmoothBox(0.06, 0.34, 0.03, 0.01, 2), tieMat);
+                tie.position.set(0, isSeated ? 0.80 : 1.04, 0.22);
+                group.add(tie);
+            }
+
+            // Aksesori khusus AI MANAGER: Inti reaktor cyan bersinar di dada
+            if (role === 'aimanager') {
+                const coreGlow = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.065, 0.065, 0.03, 20),
+                    new THREE.MeshStandardMaterial({
+                        color: 0x38bdf8,
+                        emissive: 0x0ea5e9,
+                        emissiveIntensity: 1.4
+                    })
+                );
+                coreGlow.rotation.x = Math.PI / 2;
+                coreGlow.position.set(0, 1.02, 0.215);
+                group.add(coreGlow);
+            }
+
+            // Kepala & Rambut
+            const headGroup = new THREE.Group();
+            headGroup.position.y = isSeated ? 1.24 : 1.48;
+
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.225, 32, 32), skinMat);
+            head.castShadow = true;
+            headGroup.add(head);
+
+            const hairCap = new THREE.Mesh(
+                new THREE.SphereGeometry(0.236, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.55),
+                hairMat
+            );
+            hairCap.rotation.x = -0.18;
+            headGroup.add(hairCap);
+
+            // Mata ekspresif atau Visor Hologram untuk AI Manager
+            if (role === 'aimanager') {
+                const visorMat = new THREE.MeshStandardMaterial({
+                    color: 0x06b6d4,
+                    emissive: 0x22d3ee,
+                    emissiveIntensity: 1.2,
+                    transparent: true,
+                    opacity: 0.88
+                });
+                const visor = new THREE.Mesh(createSmoothBox(0.32, 0.085, 0.14, 0.02, 3), visorMat);
+                visor.position.set(0, 0.02, 0.16);
+                headGroup.add(visor);
+            } else {
+                const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15 });
+                const eyeHighlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+                [-0.075, 0.075].forEach(ex => {
+                    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.024, 16, 16), eyeMat);
+                    eye.position.set(ex, 0.015, 0.205);
+                    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 8), eyeHighlightMat);
+                    dot.position.set(ex + 0.007, 0.022, 0.224);
+                    headGroup.add(eye, dot);
+                });
+            }
+
+            // Aksesori khusus BOS: Mahkota / Pin Eksekutif Emas mini di atas kepala
+            if (role === 'boss') {
+                const crownMat = new THREE.MeshStandardMaterial({
+                    color: 0xfbbf24,
+                    emissive: 0xd97706,
+                    emissiveIntensity: 0.45,
+                    metalness: 0.7,
+                    roughness: 0.2
+                });
+                const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.085, 0.08, 6), crownMat);
+                crown.position.set(0, 0.26, 0);
+                headGroup.add(crown);
+            }
+
+            group.add(headGroup);
+
+            // Gelembung Status Melayang di atas kepala
+            const bubble = createFloatingBubble(bubbleEmoji, bubbleBg);
+            bubble.position.set(0, isSeated ? 1.78 : 2.02, 0);
+            group.add(bubble);
+            floatingBubbles.push({ sprite: bubble, baseY: bubble.position.y, phase: Math.random() * Math.PI * 2 });
+
+            // Lengan Kiri & Kanan
+            const leftArmPivot = new THREE.Group();
+            leftArmPivot.position.set(-0.26, isSeated ? 0.94 : 1.18, 0);
+            const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.05, 0.42, 16), shirtMat);
+            leftArm.position.y = -0.19;
+            const leftHand = new THREE.Mesh(new THREE.SphereGeometry(0.056, 16, 16), skinMat);
+            leftHand.position.y = -0.41;
+            leftArmPivot.add(leftArm, leftHand);
+            group.add(leftArmPivot);
+
+            const rightArmPivot = new THREE.Group();
+            rightArmPivot.position.set(0.26, isSeated ? 0.94 : 1.18, 0);
+            const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.05, 0.42, 16), shirtMat);
+            rightArm.position.y = -0.19;
+            const rightHand = new THREE.Mesh(new THREE.SphereGeometry(0.056, 16, 16), skinMat);
+            rightHand.position.y = -0.41;
+            rightArmPivot.add(rightArm, rightHand);
+            group.add(rightArmPivot);
+
+            // Kaki
+            const leftLegPivot = new THREE.Group();
+            const rightLegPivot = new THREE.Group();
+
+            if (isSeated) {
+                leftLegPivot.position.set(-0.11, 0.46, 0.05);
+                const lThigh = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.062, 0.36, 16), pantsMat);
+                lThigh.rotation.x = Math.PI / 2;
+                lThigh.position.z = 0.16;
+                const lShin = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.054, 0.38, 16), pantsMat);
+                lShin.position.set(0, -0.18, 0.32);
+                const lShoe = new THREE.Mesh(createSmoothBox(0.11, 0.07, 0.19, 0.025, 3), shoeMat);
+                lShoe.position.set(0, -0.37, 0.36);
+                leftLegPivot.add(lThigh, lShin, lShoe);
+
+                rightLegPivot.position.set(0.11, 0.46, 0.05);
+                const rThigh = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.062, 0.36, 16), pantsMat);
+                rThigh.rotation.x = Math.PI / 2;
+                rThigh.position.z = 0.16;
+                const rShin = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.054, 0.38, 16), pantsMat);
+                rShin.position.set(0, -0.18, 0.32);
+                const rShoe = new THREE.Mesh(createSmoothBox(0.11, 0.07, 0.19, 0.025, 3), shoeMat);
+                rShoe.position.set(0, -0.37, 0.36);
+                rightLegPivot.add(rThigh, rShin, rShoe);
+
+                leftArmPivot.rotation.x = -0.95;
+                leftArmPivot.rotation.z = -0.15;
+                rightArmPivot.rotation.x = -0.95;
+                rightArmPivot.rotation.z = 0.15;
+            } else {
+                leftLegPivot.position.set(-0.11, 0.68, 0);
+                const lLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.62, 16), pantsMat);
+                lLeg.position.y = -0.31;
+                const lShoe = new THREE.Mesh(createSmoothBox(0.11, 0.07, 0.19, 0.025, 3), shoeMat);
+                lShoe.position.set(0, -0.63, 0.04);
+                leftLegPivot.add(lLeg, lShoe);
+
+                rightLegPivot.position.set(0.11, 0.68, 0);
+                const rLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.62, 16), pantsMat);
+                rLeg.position.y = -0.31;
+                const rShoe = new THREE.Mesh(createSmoothBox(0.11, 0.07, 0.19, 0.025, 3), shoeMat);
+                rShoe.position.set(0, -0.63, 0.04);
+                rightLegPivot.add(rLeg, rShoe);
+            }
+
+            group.add(leftLegPivot, rightLegPivot);
+
+            return {
+                group,
+                headGroup,
+                leftArmPivot,
+                rightArmPivot,
+                leftLegPivot,
+                rightLegPivot,
+                phase: Math.random() * Math.PI * 2
+            };
+        }
+
+        // ==========================================
+        // PEMBUATAN WORKSTATION AGEN PUBLISHER
+        // ==========================================
+        function createWorkstation(x, z, rotY, agentConfig) {
+            const wsGroup = new THREE.Group();
+            wsGroup.position.set(x, 0, z);
+            wsGroup.rotation.y = rotY;
+
+            const woodTex = createWoodTexture('#e8c69e', '#cca06e');
+            const deskMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.38 });
+            const metalMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.55 });
+            const cabinetMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
+
+            // Daun Meja Smooth
+            const top = new THREE.Mesh(createSmoothBox(2.25, 0.09, 1.08, 0.035, 5), deskMat);
+            top.position.y = 0.76;
+            top.castShadow = true;
+            top.receiveShadow = true;
+            wsGroup.add(top);
+
+            // Kaki Meja & Kabinet Laci
+            [[-1.0, -0.42], [-1.0, 0.42]].forEach(([lx, lz]) => {
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.74, 16), metalMat);
+                leg.position.set(lx, 0.37, lz);
+                leg.castShadow = true;
+                wsGroup.add(leg);
+            });
+
+            const cabinet = new THREE.Mesh(createSmoothBox(0.46, 0.68, 0.92, 0.04, 4), cabinetMat);
+            cabinet.position.set(0.84, 0.36, 0);
+            cabinet.castShadow = true;
+            cabinet.receiveShadow = true;
+            wsGroup.add(cabinet);
+
+            [0.54, 0.34, 0.14].forEach(hy => {
+                const handle = new THREE.Mesh(createSmoothBox(0.14, 0.02, 0.03, 0.008, 2), metalMat);
+                handle.position.set(0.84, hy, 0.47);
+                wsGroup.add(handle);
+            });
+
+            // Dual Monitor
+            const bezelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.35 });
+            [-0.44, 0.44].forEach((mx, idx) => {
+                const monGroup = new THREE.Group();
+                monGroup.position.set(mx, 0.805, -0.26);
+                monGroup.rotation.y = idx === 0 ? 0.18 : -0.18;
+
+                const base = new THREE.Mesh(createSmoothBox(0.24, 0.02, 0.18, 0.008, 3), metalMat);
+                const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.18, 12), metalMat);
+                stand.position.y = 0.09;
+
+                const frame = new THREE.Mesh(createSmoothBox(0.76, 0.46, 0.038, 0.015, 4), bezelMat);
+                frame.position.y = 0.34;
+                frame.castShadow = true;
+
+                const screenType = idx === 0 ? agentConfig.screen1 : agentConfig.screen2;
+                const tex = createDynamicScreenTexture(screenType, agentConfig.accentColor);
+                const screenMat = new THREE.MeshStandardMaterial({
+                    map: tex,
+                    emissiveMap: tex,
+                    emissive: 0xffffff,
+                    emissiveIntensity: 0.85,
+                    roughness: 0.15
+                });
+                const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.71, 0.41), screenMat);
+                screen.position.set(0, 0.34, 0.021);
+
+                monGroup.add(base, stand, frame, screen);
+                wsGroup.add(monGroup);
+            });
+
+            // Keyboard, Mouse & Aksesoris Meja
+            const kb = new THREE.Mesh(createSmoothBox(0.46, 0.018, 0.16, 0.006, 3), bezelMat);
+            kb.position.set(-0.08, 0.81, 0.14);
+            wsGroup.add(kb);
+
+            const mousePad = new THREE.Mesh(
+                createSmoothBox(0.24, 0.006, 0.20, 0.003, 2),
+                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 })
+            );
+            mousePad.position.set(0.32, 0.806, 0.15);
+            const mouse = new THREE.Mesh(
+                createSmoothBox(0.06, 0.025, 0.10, 0.012, 3),
+                new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 })
+            );
+            mouse.position.set(0.32, 0.82, 0.15);
+            wsGroup.add(mousePad, mouse);
+
+            const mug = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.042, 0.038, 0.10, 20),
+                new THREE.MeshStandardMaterial({ color: agentConfig.mugColor, roughness: 0.25 })
+            );
+            mug.position.set(-0.84, 0.855, 0.18);
+            wsGroup.add(mug);
+
+            const miniPot = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.055, 0.042, 0.09, 16),
+                new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 })
+            );
+            miniPot.position.set(-0.86, 0.85, -0.22);
+            const succulent = new THREE.Mesh(
+                new THREE.DodecahedronGeometry(0.065, 1),
+                new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.5 })
+            );
+            succulent.position.set(-0.86, 0.92, -0.22);
+            wsGroup.add(miniPot, succulent);
+
+            // Kursi Kerja Ergonomis
+            const chairGroup = new THREE.Group();
+            chairGroup.position.set(0, 0, 0.62);
+            chairGroup.rotation.y = Math.PI;
+
+            const chairMat = new THREE.MeshStandardMaterial({
+                map: createFabricTexture(agentConfig.chairHex, '#1e293b'),
+                roughness: 0.65
+            });
+            const seat = new THREE.Mesh(createSmoothBox(0.54, 0.08, 0.52, 0.035, 5), chairMat);
+            seat.position.y = 0.45;
+            seat.castShadow = true;
+
+            const backRest = new THREE.Mesh(createSmoothBox(0.50, 0.56, 0.08, 0.035, 5), chairMat);
+            backRest.position.set(0, 0.78, -0.22);
+            backRest.rotation.x = -0.08;
+            backRest.castShadow = true;
+
+            const headRest = new THREE.Mesh(createSmoothBox(0.28, 0.14, 0.07, 0.03, 4), chairMat);
+            headRest.position.set(0, 1.13, -0.25);
+
+            [-0.29, 0.29].forEach(ax => {
+                const armSupport = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.20, 10), metalMat);
+                armSupport.position.set(ax, 0.55, 0.02);
+                const armPad = new THREE.Mesh(createSmoothBox(0.06, 0.025, 0.24, 0.01, 3), bezelMat);
+                armPad.position.set(ax, 0.65, 0.02);
+                chairGroup.add(armSupport, armPad);
+            });
+
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.34, 14), metalMat);
+            stem.position.y = 0.25;
+
+            for (let i = 0; i < 5; i++) {
+                const angle = (i / 5) * Math.PI * 2;
+                const legBar = new THREE.Mesh(createSmoothBox(0.32, 0.03, 0.04, 0.01, 2), metalMat);
+                legBar.position.set(Math.cos(angle) * 0.14, 0.07, Math.sin(angle) * 0.14);
+                legBar.rotation.y = -angle;
+                const wheel = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 12), bezelMat);
+                wheel.position.set(Math.cos(angle) * 0.28, 0.032, Math.sin(angle) * 0.28);
+                chairGroup.add(legBar, wheel);
+            }
+
+            chairGroup.add(seat, backRest, headRest, stem);
+            wsGroup.add(chairGroup);
+
+            // Agen duduk di kursi
+            const agent = createStylizedCharacter({
+                shirtColor: agentConfig.shirtColor,
+                pantsColor: agentConfig.pantsColor,
+                skinColor: agentConfig.skinColor,
+                hairColor: agentConfig.hairColor,
+                isSeated: true,
+                role: 'agent',
+                bubbleEmoji: agentConfig.bubbleEmoji,
+                bubbleBg: '#0f172a'
+            });
+            agent.group.position.set(0, 0.04, 0.58);
+            agent.group.rotation.y = Math.PI;
+            wsGroup.add(agent.group);
+            seatedAgents.push(agent);
+
+            // Daftarkan agar karakter meja kerja bisa diklik di 3D
+            agent.group.userData = { agentId: agentConfig.agentId };
+            clickableCharacters.push(agent.group);
+
+            scene.add(wsGroup);
+        }
+
+        // ==========================================
+        // KONSTRUKSI RUANG KANTOR 3D (TERMASUK SEKAT BOS & AI MANAGER)
+        // ==========================================
+        function buildVirtualOfficeScene() {
+            // 1. Lantai Utama & Karpet Zona
+            const floorTex = createFloorTileTexture();
+            const floor = new THREE.Mesh(
+                createSmoothBox(16.8, 0.42, 13.8, 0.12, 5),
+                new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.48, metalness: 0.06 })
+            );
+            floor.position.y = -0.21;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            const baseTrim = new THREE.Mesh(
+                createSmoothBox(17.1, 0.16, 14.1, 0.05, 3),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })
+            );
+            baseTrim.position.y = -0.36;
+            scene.add(baseTrim);
+
+            // Karpet Zona Operasional 4 Agen (Kiri)
+            const workCarpet = new THREE.Mesh(
+                createSmoothBox(7.2, 0.025, 8.2, 0.012, 3),
+                new THREE.MeshStandardMaterial({ map: createFabricTexture('#cbd5e1', '#94a3b8'), roughness: 0.85 })
+            );
+            workCarpet.position.set(-3.6, 0.012, 0.4);
+            workCarpet.receiveShadow = true;
+            scene.add(workCarpet);
+
+            // Karpet Lounge & Meeting (Tengah-Kanan Depan)
+            const loungeCarpet = new THREE.Mesh(
+                createSmoothBox(5.6, 0.025, 5.2, 0.012, 3),
+                new THREE.MeshStandardMaterial({ map: createFabricTexture('#93c5fd', '#60a5fa'), roughness: 0.85 })
+            );
+            loungeCarpet.position.set(3.8, 0.012, 2.8);
+            loungeCarpet.receiveShadow = true;
+            scene.add(loungeCarpet);
+
+            // Karpet Mewah Ruang Sekat Bos & AI Manager (Kanan Belakang)
+            const bossCarpet = new THREE.Mesh(
+                createSmoothBox(6.4, 0.03, 5.4, 0.015, 3),
+                new THREE.MeshStandardMaterial({ map: createFabricTexture('#1e293b', '#f59e0b'), roughness: 0.78 })
+            );
+            bossCarpet.position.set(4.5, 0.015, -3.7);
+            bossCarpet.receiveShadow = true;
+            scene.add(bossCarpet);
+
+            // 2. Dinding Diorama & Jendela Panorama
+            const wallMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
+            const slatWoodMat = new THREE.MeshStandardMaterial({ map: createWoodTexture('#d4a373', '#b07d4f'), roughness: 0.45 });
+            const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.4 });
+            const glassMat = new THREE.MeshPhysicalMaterial({
+                color: 0xbae6fd,
+                transparent: true,
+                opacity: 0.28,
+                roughness: 0.08,
+                metalness: 0.1
+            });
+
+            // Dinding Belakang (Z = -6.75)
+            const backWall = new THREE.Mesh(createSmoothBox(16.8, 4.1, 0.28, 0.06, 4), wallMat);
+            backWall.position.set(0, 2.05, -6.75);
+            backWall.receiveShadow = true;
+            scene.add(backWall);
+
+            // Panel Kayu Akustik di Dinding Belakang Area Kerja
+            for (let sx = -7.6; sx <= -1.2; sx += 0.24) {
+                const slat = new THREE.Mesh(createSmoothBox(0.08, 3.6, 0.06, 0.015, 2), slatWoodMat);
+                slat.position.set(sx, 1.9, -6.58);
+                scene.add(slat);
+            }
+
+            // Dinding Kiri Berjendela Besar (X = -8.25)
+            const leftWallBase = new THREE.Mesh(createSmoothBox(0.28, 0.95, 13.8, 0.05, 4), wallMat);
+            leftWallBase.position.set(-8.25, 0.475, 0);
+            leftWallBase.receiveShadow = true;
+            scene.add(leftWallBase);
+
+            const leftWallTop = new THREE.Mesh(createSmoothBox(0.28, 0.55, 13.8, 0.05, 4), wallMat);
+            leftWallTop.position.set(-8.25, 3.825, 0);
+            scene.add(leftWallTop);
+
+            [-6.6, -2.2, 2.2, 6.6].forEach(pz => {
+                const pillar = new THREE.Mesh(createSmoothBox(0.32, 4.1, 0.34, 0.05, 4), frameMat);
+                pillar.position.set(-8.25, 2.05, pz);
+                pillar.castShadow = true;
+                scene.add(pillar);
+            });
+
+            [-4.4, 0, 4.4].forEach(wz => {
+                const pane = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.6, 4.05), glassMat);
+                pane.position.set(-8.25, 2.25, wz);
+                scene.add(pane);
+                windowPanes.push(pane);
+            });
+
+            // Pemandangan Gedung Kota & Awan di Luar Jendela
+            const skylineGroup = new THREE.Group();
+            skylineGroup.position.set(-13.8, -0.5, 0);
+            const buildingSpecs = [
+                { z: -5.2, w: 2.2, h: 6.5, d: 2.4, c: 0x94a3b8 },
+                { z: -2.0, w: 2.6, h: 8.2, d: 2.8, c: 0x64748b },
+                { z: 1.8, w: 2.0, h: 5.8, d: 2.2, c: 0x94a3b8 },
+                { z: 5.0, w: 2.4, h: 7.4, d: 2.6, c: 0x64748b }
+            ];
+            buildingSpecs.forEach(b => {
+                const bMesh = new THREE.Mesh(
+                    createSmoothBox(b.w, b.h, b.d, 0.08, 3),
+                    new THREE.MeshStandardMaterial({ color: b.c, roughness: 0.7 })
+                );
+                bMesh.position.set(0, b.h / 2 - 1.2, b.z);
+                skylineGroup.add(bMesh);
+            });
+
+            [-4.5, 1.5, 5.5].forEach((cz, idx) => {
+                const cloud = new THREE.Group();
+                const cMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+                const p1 = new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 16), cMat);
+                const p2 = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 16), cMat);
+                p2.position.set(0.2, -0.1, 0.6);
+                const p3 = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 16), cMat);
+                p3.position.set(-0.2, -0.15, -0.55);
+                cloud.add(p1, p2, p3);
+                cloud.position.set(-1.5, 5.2 + (idx % 2) * 0.8, cz);
+                skylineGroup.add(cloud);
+                cityClouds.push({ mesh: cloud, speed: 0.25 + idx * 0.08 });
+            });
+            scene.add(skylineGroup);
+
+            // ==========================================
+            // 3. RUANGAN SEKAT KHUSUS BOS & AI MANAGER (EXECUTIVE GLASS SUITE)
+            // Zona Kanan Belakang: X = 1.1 s/d 8.2, Z = -6.6 s/d -0.8
+            // ==========================================
+            const execGroup = new THREE.Group();
+            const suiteFrameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.7 });
+            const suiteGlassMat = new THREE.MeshPhysicalMaterial({
+                color: 0xe0f2fe,
+                transparent: true,
+                opacity: 0.22,
+                roughness: 0.06,
+                metalness: 0.15
+            });
+
+            // Dinding Kaca Samping Kiri Suite (X = 1.1, Z = -6.6 s/d -0.8)
+            const leftGlassWall = new THREE.Mesh(new THREE.BoxGeometry(0.06, 3.4, 5.8), suiteGlassMat);
+            leftGlassWall.position.set(1.1, 1.7, -3.7);
+            execGroup.add(leftGlassWall);
+            registerObstacle(0.95, 1.25, -6.65, -0.75); // Sekat kaca kiri Executive Suite
+
+            // Tiang Bingkai Aluminium Kaca Kiri
+            [-6.55, -3.7, -0.85].forEach(pz => {
+                const post = new THREE.Mesh(createSmoothBox(0.12, 3.55, 0.12, 0.02, 2), suiteFrameMat);
+                post.position.set(1.1, 1.775, pz);
+                execGroup.add(post);
+            });
+            const leftTopBeam = new THREE.Mesh(createSmoothBox(0.14, 0.14, 5.85, 0.02, 2), suiteFrameMat);
+            leftTopBeam.position.set(1.1, 3.48, -3.7);
+            execGroup.add(leftTopBeam);
+
+            // Dinding Kaca Depan Suite (Z = -0.85) dengan Pintu Akses Terbuka di X = 1.3 s/d 2.8
+            // Bagian Kaca Depan Kanan (X = 2.8 s/d 8.15)
+            const frontGlassRight = new THREE.Mesh(new THREE.BoxGeometry(5.35, 3.4, 0.06), suiteGlassMat);
+            frontGlassRight.position.set(5.475, 1.7, -0.85);
+            execGroup.add(frontGlassRight);
+            registerObstacle(2.72, 8.2, -1.02, -0.68); // Sekat kaca depan kanan (pintu terbuka lebar di X = 1.25 s/d 2.72)
+
+            // Pintu Kaca Geser Terbuka (X = 2.65, Z = -0.78)
+            const slidingDoorGlass = new THREE.Mesh(new THREE.BoxGeometry(1.45, 3.1, 0.05), suiteGlassMat);
+            slidingDoorGlass.position.set(3.45, 1.55, -0.76);
+            const doorHandle = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.02, 0.02, 0.55, 12),
+                new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.8, roughness: 0.2 })
+            );
+            doorHandle.position.set(2.82, 1.25, -0.72);
+            execGroup.add(slidingDoorGlass, doorHandle);
+
+            // Tiang & Balok Atas Kaca Depan
+            [2.8, 5.5, 8.15].forEach(px => {
+                const post = new THREE.Mesh(createSmoothBox(0.12, 3.55, 0.12, 0.02, 2), suiteFrameMat);
+                post.position.set(px, 1.775, -0.85);
+                execGroup.add(post);
+            });
+            const frontTopBeam = new THREE.Mesh(createSmoothBox(7.15, 0.16, 0.14, 0.02, 2), suiteFrameMat);
+            frontTopBeam.position.set(4.62, 3.48, -0.85);
+            execGroup.add(frontTopBeam);
+
+            // Papan Nama Neon Emas "CEO & AI COMMAND SUITE" di atas pintu kaca
+            const signBoard = new THREE.Mesh(
+                createSmoothBox(2.4, 0.44, 0.08, 0.02, 3),
+                new THREE.MeshBasicMaterial({ map: createSuiteSignTexture() })
+            );
+            signBoard.position.set(2.0, 3.48, -0.75);
+            execGroup.add(signBoard);
+
+            // Meja Eksekutif L-Shape Mewah untuk BOS (X = 5.1, Z = -4.6)
+            const execWoodMat = new THREE.MeshStandardMaterial({ map: createWoodTexture('#452715', '#2a160b'), roughness: 0.28 });
+            const goldAccentMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.7 });
+
+            const bossMainDesk = new THREE.Mesh(createSmoothBox(2.8, 0.11, 1.25, 0.04, 5), execWoodMat);
+            bossMainDesk.position.set(5.15, 0.82, -4.6);
+            bossMainDesk.castShadow = true;
+            bossMainDesk.receiveShadow = true;
+            execGroup.add(bossMainDesk);
+            registerObstacle(3.65, 7.05, -6.35, -2.65); // Area meja L-shape & kursi Bos
+
+            const bossSideDesk = new THREE.Mesh(createSmoothBox(1.1, 0.11, 1.9, 0.04, 5), execWoodMat);
+            bossSideDesk.position.set(6.45, 0.82, -3.65);
+            bossSideDesk.castShadow = true;
+            execGroup.add(bossSideDesk);
+
+            // Penopang Meja Eksekutif dengan List Emas
+            const deskPedestalLeft = new THREE.Mesh(createSmoothBox(0.55, 0.76, 1.1, 0.03, 4), suiteFrameMat);
+            deskPedestalLeft.position.set(4.05, 0.38, -4.6);
+            const deskPedestalRight = new THREE.Mesh(createSmoothBox(0.95, 0.76, 1.75, 0.03, 4), suiteFrameMat);
+            deskPedestalRight.position.set(6.45, 0.38, -3.65);
+            execGroup.add(deskPedestalLeft, deskPedestalRight);
+
+            // Ultrawide Curved Command Monitor di Meja Bos (Menghadap langsung ke Bos di z = -5.9)
+            const bossBezelMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.2, metalness: 0.6 });
+            const bossStand = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.22, 16), bossBezelMat);
+            bossStand.position.set(5.15, 0.98, -4.9);
+            const bossScreenFrame = new THREE.Mesh(createSmoothBox(1.32, 0.56, 0.05, 0.02, 4), bossBezelMat);
+            bossScreenFrame.position.set(5.15, 1.28, -4.9);
+            bossScreenFrame.rotation.y = Math.PI;
+
+            const bossScreenTex = createDynamicScreenTexture('board', '#f59e0b');
+            const bossDisplay = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.24, 0.49),
+                new THREE.MeshStandardMaterial({
+                    map: bossScreenTex,
+                    emissiveMap: bossScreenTex,
+                    emissive: 0xffffff,
+                    emissiveIntensity: 0.85
+                })
+            );
+            bossDisplay.position.set(5.15, 1.28, -4.928);
+            bossDisplay.rotation.y = Math.PI;
+
+            // Logo Emas Kecil di Punggung Monitor Bos
+            const bossMonitorLogo = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.045, 0.045, 0.01, 20),
+                new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.8, roughness: 0.2 })
+            );
+            bossMonitorLogo.rotation.x = Math.PI / 2;
+            bossMonitorLogo.position.set(5.15, 1.32, -4.872);
+
+            execGroup.add(bossStand, bossScreenFrame, bossDisplay, bossMonitorLogo);
+
+            // Lampu Meja Eksekutif Emas di Meja Bos
+            const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.04, 20), goldAccentMat);
+            lampBase.position.set(4.15, 0.89, -4.45);
+            const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.36, 12), goldAccentMat);
+            lampStem.position.set(4.15, 1.07, -4.45);
+            const lampDome = new THREE.Mesh(
+                new THREE.SphereGeometry(0.18, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55),
+                goldAccentMat
+            );
+            lampDome.position.set(4.15, 1.24, -4.45);
+            execGroup.add(lampBase, lampStem, lampDome);
+
+            // Kursi Kulit Eksekutif Tinggi untuk Bos (di belakang meja, Z = -5.85)
+            const bossChair = new THREE.Group();
+            bossChair.position.set(5.15, 0, -5.85);
+            const leatherMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.32, metalness: 0.15 });
+            const bSeat = new THREE.Mesh(createSmoothBox(0.66, 0.11, 0.62, 0.04, 5), leatherMat);
+            bSeat.position.y = 0.48;
+            const bBack = new THREE.Mesh(createSmoothBox(0.62, 0.78, 0.11, 0.045, 5), leatherMat);
+            bBack.position.set(0, 0.88, -0.25);
+            const bStem = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.42, 16), goldAccentMat);
+            bStem.position.y = 0.24;
+            const bBaseRing = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.05, 24), goldAccentMat);
+            bBaseRing.position.y = 0.03;
+            bossChair.add(bSeat, bBack, bStem, bBaseRing);
+            execGroup.add(bossChair);
+
+            // Konsol Terminal AI Manager di dalam Ruangan Bos (X = 2.5, Z = -4.2)
+            const aiConsoleBase = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.92, 24), suiteFrameMat);
+            aiConsoleBase.position.set(2.4, 0.46, -4.2);
+            registerObstacle(1.9, 2.9, -4.7, -3.7); // Konsol hologram AI Suite
+            const aiHoloRing = new THREE.Mesh(
+                new THREE.TorusGeometry(0.32, 0.025, 16, 32),
+                new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.3 })
+            );
+            aiHoloRing.rotation.x = Math.PI / 2;
+            aiHoloRing.position.set(2.4, 1.02, -4.2);
+            execGroup.add(aiConsoleBase, aiHoloRing);
+
+            // Smartboard Utama di Dinding Belakang Ruang Bos (Z = -6.52, X = 4.6)
+            const execBoardFrame = new THREE.Mesh(createSmoothBox(3.2, 1.65, 0.08, 0.03, 4), suiteFrameMat);
+            execBoardFrame.position.set(4.6, 2.15, -6.52);
+            const execBoardTex = createDynamicScreenTexture('board', '#38bdf8');
+            const execBoardScreen = new THREE.Mesh(
+                new THREE.PlaneGeometry(3.04, 1.50),
+                new THREE.MeshStandardMaterial({
+                    map: execBoardTex,
+                    emissiveMap: execBoardTex,
+                    emissive: 0xffffff,
+                    emissiveIntensity: 0.85
+                })
+            );
+            execBoardScreen.position.set(4.6, 2.15, -6.47);
+            execGroup.add(execBoardFrame, execBoardScreen);
+
+            scene.add(execGroup);
+
+            // ==========================================
+            // 4. AREA MEETING & LOUNGE (Tengah-Kanan Depan: X = 4.0, Z = 2.8)
+            // ==========================================
+            const loungeGroup = new THREE.Group();
+            const loungeWood = new THREE.MeshStandardMaterial({ map: createWoodTexture('#f1d5b3', '#d4ab7e'), roughness: 0.35 });
+
+            // Meja Meeting Oval-Smooth
+            const meetTop = new THREE.Mesh(createSmoothBox(2.4, 0.09, 1.25, 0.045, 5), loungeWood);
+            meetTop.position.set(4.0, 0.75, 2.6);
+            meetTop.castShadow = true;
+            loungeGroup.add(meetTop);
+            registerObstacle(2.7, 5.3, 1.9, 3.3); // Meja meeting
+
+            [3.2, 4.8].forEach(px => {
+                const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.22, 0.72, 20), frameMat);
+                ped.position.set(px, 0.36, 2.6);
+                loungeGroup.add(ped);
+            });
+
+            // Sofa Lounge Empuk di sisi depan-kanan (X = 4.0, Z = 4.4)
+            const sofaMat = new THREE.MeshStandardMaterial({ map: createFabricTexture('#475569', '#334155'), roughness: 0.72 });
+            const cushionMat = new THREE.MeshStandardMaterial({ map: createFabricTexture('#0ea5e9', '#0284c7'), roughness: 0.65 });
+
+            const sofaBase = new THREE.Mesh(createSmoothBox(2.3, 0.36, 0.85, 0.08, 5), sofaMat);
+            sofaBase.position.set(4.0, 0.22, 4.45);
+            sofaBase.castShadow = true;
+            const sofaBack = new THREE.Mesh(createSmoothBox(2.3, 0.56, 0.24, 0.08, 5), sofaMat);
+            sofaBack.position.set(4.0, 0.58, 4.76);
+            loungeGroup.add(sofaBase, sofaBack);
+            registerObstacle(2.75, 5.25, 3.95, 4.95); // Sofa lounge
+            [-0.72, 0.72].forEach(px => {
+                const pillow = new THREE.Mesh(createSmoothBox(0.42, 0.34, 0.16, 0.06, 4), cushionMat);
+                pillow.position.set(4.0 + px, 0.52, 4.52);
+                pillow.rotation.set(-0.2, px * 0.25, px * 0.12);
+                loungeGroup.add(pillow);
+            });
+
+            scene.add(loungeGroup);
+
+            // ==========================================
+            // 5. ZONA PANTRY, BAR & TECH CORNER (Depan Kiri: X = -5.6, Z = 5.4)
+            // ==========================================
+            const pantryGroup = new THREE.Group();
+            pantryGroup.position.set(-5.6, 0, 5.4);
+
+            const counterBody = new THREE.Mesh(
+                createSmoothBox(2.9, 0.92, 0.86, 0.04, 4),
+                new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 })
+            );
+            counterBody.position.y = 0.46;
+            counterBody.castShadow = true;
+            registerObstacle(-7.2, -4.0, 4.3, 6.0); // Area meja bar pantry & kursi bar
+            const counterTop = new THREE.Mesh(
+                createSmoothBox(3.02, 0.07, 0.96, 0.03, 4),
+                new THREE.MeshStandardMaterial({ map: createWoodTexture('#d9b082', '#b58756'), roughness: 0.32 })
+            );
+            counterTop.position.y = 0.94;
+            pantryGroup.add(counterBody, counterTop);
+
+            // Mesin Kopi Espresso
+            const coffeeMachine = new THREE.Mesh(
+                createSmoothBox(0.46, 0.44, 0.38, 0.03, 4),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.65 })
+            );
+            coffeeMachine.position.set(-0.75, 1.19, 0);
+            pantryGroup.add(coffeeMachine);
+
+            for (let i = 0; i < 8; i++) {
+                const steam = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.035, 12, 12),
+                    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })
+                );
+                steam.position.set(-0.75 + (Math.random() - 0.5) * 0.08, 1.45 + i * 0.08, 0.14);
+                pantryGroup.add(steam);
+                coffeeSteamParticles.push({
+                    mesh: steam,
+                    baseY: 1.45,
+                    offset: i * 0.4,
+                    speed: 0.42 + Math.random() * 0.2
+                });
+            }
+
+            // 2 Kursi Bar (Bar Stools)
+            [-0.4, 0.55].forEach(bx => {
+                const stoolSeat = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.21, 0.21, 0.07, 24),
+                    new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45 })
+                );
+                stoolSeat.position.set(bx, 0.64, -0.78);
+                const stoolLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.035, 0.62, 14), frameMat);
+                stoolLeg.position.set(bx, 0.31, -0.78);
+                pantryGroup.add(stoolSeat, stoolLeg);
+            });
+
+            scene.add(pantryGroup);
+
+            // Rak Server & 3D Printer (Pojok Depan Tengah: X = -1.6, Z = 5.6)
+            const techGroup = new THREE.Group();
+            techGroup.position.set(-1.6, 0, 5.6);
+
+            const rackBody = new THREE.Mesh(
+                createSmoothBox(0.95, 2.05, 0.78, 0.04, 4),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.55 })
+            );
+            rackBody.position.y = 1.025;
+            rackBody.castShadow = true;
+            techGroup.add(rackBody);
+            registerObstacle(-2.15, -0.05, 5.1, 6.1); // Area rak server & meja 3D printer
+            for (let row = 0; row < 6; row++) {
+                const ledMat = new THREE.MeshBasicMaterial({ color: row % 2 === 0 ? 0x22c55e : 0x38bdf8 });
+                const ledBar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.04, 0.02), ledMat);
+                ledBar.position.set(0, 0.38 + row * 0.26, -0.40);
+                techGroup.add(ledBar);
+            }
+
+            // Meja & 3D Printer Aktif
+            const pTable = new THREE.Mesh(
+                createSmoothBox(0.85, 0.72, 0.75, 0.035, 4),
+                new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 })
+            );
+            pTable.position.set(1.05, 0.36, 0);
+            const pFrame = new THREE.Mesh(
+                createSmoothBox(0.54, 0.56, 0.50, 0.025, 3),
+                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4 })
+            );
+            pFrame.position.set(1.05, 1.0, 0);
+            printerHead = new THREE.Mesh(
+                createSmoothBox(0.11, 0.09, 0.11, 0.015, 2),
+                new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3 })
+            );
+            printerHead.position.set(1.05, 1.08, 0);
+            techGroup.add(pTable, pFrame, printerHead);
+
+            scene.add(techGroup);
+
+            // ==========================================
+            // 6. PENEMPATAN 4 AGEN PUBLISHER DI WORKSTATION OPERASIONAL
+            // ==========================================
+            const publisherAgents = [
+                {
+                    agentId: 'agent_1',
+                    // Agen 1: Content & SEO Strategist
+                    x: -5.2, z: -2.2, rotY: 0,
+                    shirtColor: 0x0ea5e9, pantsColor: 0x1e293b, skinColor: 0xffdbac, hairColor: 0x0f172a,
+                    chairHex: '#334155', mugColor: 0x38bdf8, accentColor: '#38bdf8',
+                    screen1: 'code', screen2: 'chart', bubbleEmoji: '🔍'
+                },
+                {
+                    agentId: 'agent_2',
+                    // Agen 2: AI Writer & Media Editor
+                    x: -2.1, z: -2.2, rotY: 0,
+                    shirtColor: 0x8b5cf6, pantsColor: 0x334155, skinColor: 0xf1c27d, hairColor: 0x451a03,
+                    chairHex: '#475569', mugColor: 0xa855f7, accentColor: '#a855f7',
+                    screen1: 'board', screen2: 'code', bubbleEmoji: '✍️'
+                },
+                {
+                    agentId: 'agent_3',
+                    // Agen 3: Traffic & Social Acquisition
+                    x: -5.2, z: 1.5, rotY: Math.PI,
+                    shirtColor: 0x10b981, pantsColor: 0x1e293b, skinColor: 0xe0ac69, hairColor: 0x1e293b,
+                    chairHex: '#334155', mugColor: 0x10b981, accentColor: '#10b981',
+                    screen1: 'chart', screen2: 'board', bubbleEmoji: '🚀'
+                },
+                {
+                    agentId: 'agent_4',
+                    // Agen 4: AdOps & Yield Optimizer
+                    x: -2.1, z: 1.5, rotY: Math.PI,
+                    shirtColor: 0xf59e0b, pantsColor: 0x0f172a, skinColor: 0xffdbac, hairColor: 0x78350f,
+                    chairHex: '#475569', mugColor: 0xf59e0b, accentColor: '#f59e0b',
+                    screen1: 'chart', screen2: 'code', bubbleEmoji: '💰'
+                }
+            ];
+            publisherAgents.forEach(cfg => {
+                createWorkstation(cfg.x, cfg.z, cfg.rotY, cfg);
+                // Daftarkan kotak batas meja & kursi masing-masing agen agar agen berjalan tidak menabrak
+                if (cfg.rotY === 0) {
+                    registerObstacle(cfg.x - 1.25, cfg.x + 1.25, cfg.z - 0.65, cfg.z + 1.05);
+                } else {
+                    registerObstacle(cfg.x - 1.25, cfg.x + 1.25, cfg.z - 1.05, cfg.z + 0.65);
+                }
+            });
+
+            // ==========================================
+            // 7. PENEMPATAN 👑 BOS (OWNER) DI EXECUTIVE SUITE
+            // ==========================================
+            bossCharacter = createStylizedCharacter({
+                shirtColor: 0x0f172a,
+                pantsColor: 0x090d16,
+                skinColor: 0xffdbac,
+                hairColor: 0x1e293b,
+                isSeated: true,
+                role: 'boss',
+                bubbleEmoji: '👑',
+                bubbleBg: '#78350f'
+            });
+            bossCharacter.group.position.set(5.15, 0.05, -5.82);
+            bossCharacter.group.rotation.y = 0; // Menghadap ke monitor & ruang kantor
+            bossCharacter.group.userData = { agentId: 'boss' };
+            clickableCharacters.push(bossCharacter.group);
+            scene.add(bossCharacter.group);
+
+            // ==========================================
+            // 8. PENEMPATAN 🤖 AI MANAGER & 2 AGEN LAPANGAN BERGERAK OTOMATIS
+            // ==========================================
+            // AI Manager: Berkoordinasi di ruang Bos lalu keluar tepat melalui bukaan pintu kaca (X=1.95)
+            aiManagerCharacter = createStylizedCharacter({
+                shirtColor: 0x0284c7,
+                pantsColor: 0x0f172a,
+                skinColor: 0xe0f2fe,
+                hairColor: 0x38bdf8,
+                isSeated: false,
+                role: 'aimanager',
+                bubbleEmoji: '🤖',
+                bubbleBg: '#0369a1'
+            });
+            aiManagerCharacter.group.position.set(2.0, 0, -2.6);
+            aiManagerCharacter.group.userData = { agentId: 'ai_manager' };
+            clickableCharacters.push(aiManagerCharacter.group);
+            scene.add(aiManagerCharacter.group);
+
+            roamingAgents.push({
+                char: aiManagerCharacter,
+                isAIManager: true,
+                waypoints: [
+                    new THREE.Vector3(3.15, 0, -4.6),  // Konsultasi di sisi kiri meja Bos (aman dari meja & konsol)
+                    new THREE.Vector3(2.0, 0, -2.8),   // Titik sejajar pintu sekat kaca di dalam Suite
+                    new THREE.Vector3(1.95, 0, -0.85), // Tepat melewati tengah bukaan pintu sekat kaca
+                    new THREE.Vector3(1.5, 0, 0.35),   // Koridor luar depan pintu kaca
+                    new THREE.Vector3(-0.35, 0, -0.35),// Lorong tengah untuk meninjau Agen 1 & 2
+                    new THREE.Vector3(-3.65, 0, -0.35),// Tengah lorong antara 4 workstation agen
+                    new THREE.Vector3(-0.35, 0, -0.35),// Kembali ke ujung lorong workstation
+                    new THREE.Vector3(1.5, 0, 1.4),    // Area koordinasi depan lounge (aman dari meja meeting)
+                    new THREE.Vector3(1.95, 0, -0.85)  // Kembali masuk melewati tengah pintu sekat kaca
+                ],
+                currentWp: 0,
+                speed: 1.22,
+                pauseTimer: 2.0
+            });
+
+            // Agen 5: Policy & Brand Safety Guard (Jalur lorong aman di sisi kiri & depan)
+            const policyGuard = createStylizedCharacter({
+                shirtColor: 0xe11d48,
+                pantsColor: 0x1e293b,
+                skinColor: 0xf1c27d,
+                hairColor: 0x1e293b,
+                isSeated: false,
+                role: 'agent',
+                bubbleEmoji: '🛡️',
+                bubbleBg: '#881337'
+            });
+            policyGuard.group.position.set(-3.2, 0, 3.35);
+            policyGuard.group.userData = { agentId: 'agent_5' };
+            clickableCharacters.push(policyGuard.group);
+            scene.add(policyGuard.group);
+            roamingAgents.push({
+                char: policyGuard,
+                isAIManager: false,
+                waypoints: [
+                    new THREE.Vector3(-3.2, 0, 3.35),  // Area aman di depan workstation 3 & 4
+                    new THREE.Vector3(-6.9, 0, 3.35),  // Lorong kiri dekat jendela
+                    new THREE.Vector3(-6.9, 0, -0.35), // Ujung lorong tengah dekat jendela
+                    new THREE.Vector3(-3.65, 0, -0.35),// Tengah lorong antar meja agen
+                    new THREE.Vector3(-0.35, 0, -0.35),// Ujung kanan lorong meja agen
+                    new THREE.Vector3(-0.35, 0, 3.35)  // Koridor depan dekat tech corner & lounge
+                ],
+                currentWp: 0,
+                speed: 0.98,
+                pauseTimer: 1.8
+            });
+
+            // Agen 6: Analytics & Revenue Lead (Jalur koridor tengah & sisi kanan lounge)
+            const analyticsLead = createStylizedCharacter({
+                shirtColor: 0x14b8a6,
+                pantsColor: 0x334155,
+                skinColor: 0xffdbac,
+                hairColor: 0x451a03,
+                isSeated: false,
+                role: 'agent',
+                bubbleEmoji: '📈',
+                bubbleBg: '#115e59'
+            });
+            analyticsLead.group.position.set(1.8, 0, 2.6);
+            analyticsLead.group.userData = { agentId: 'agent_6' };
+            clickableCharacters.push(analyticsLead.group);
+            scene.add(analyticsLead.group);
+            roamingAgents.push({
+                char: analyticsLead,
+                isAIManager: false,
+                waypoints: [
+                    new THREE.Vector3(1.8, 0, 2.6),    // Sisi kiri meja meeting
+                    new THREE.Vector3(1.8, 0, 0.6),    // Koridor depan sekat kaca
+                    new THREE.Vector3(6.2, 0, 0.6),    // Koridor kanan di depan kaca suite
+                    new THREE.Vector3(6.2, 0, 3.5),    // Sisi kanan meja meeting & sofa
+                    new THREE.Vector3(1.8, 0, 3.5)     // Kembali ke sisi kiri lounge
+                ],
+                currentWp: 0,
+                speed: 1.02,
+                pauseTimer: 2.1
+            });
+
+            // Tanaman Hias Sudut & Kipas Plafon
+            [
+                [-7.5, -6.0],
+                [0.5, -6.0],
+                [7.6, -6.0],
+                [7.6, 5.8],
+                [-7.5, 5.8]
+            ].forEach(([px, pz]) => {
+                registerObstacle(px - 0.35, px + 0.35, pz - 0.35, pz + 0.35);
+                const pGroup = new THREE.Group();
+                pGroup.position.set(px, 0, pz);
+                const pot = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.28, 0.21, 0.44, 24),
+                    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
+                );
+                pot.position.y = 0.22;
+                pot.castShadow = true;
+                const leafMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.45 });
+                const f1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 2), leafMat);
+                f1.position.y = 0.58;
+                const f2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 2), leafMat);
+                f2.position.set(0.16, 0.78, 0.1);
+                pGroup.add(pot, f1, f2);
+                scene.add(pGroup);
+            });
+
+            ceilingFan = new THREE.Group();
+            ceilingFan.position.set(-2.5, 4.1, -0.5);
+            const fanHub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 20), frameMat);
+            ceilingFan.add(fanHub);
+            for (let b = 0; b < 4; b++) {
+                const blade = new THREE.Mesh(
+                    createSmoothBox(1.15, 0.02, 0.18, 0.008, 2),
+                    new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.4 })
+                );
+                blade.rotation.y = (b / 4) * Math.PI * 2;
+                blade.position.set(Math.cos(blade.rotation.y) * 0.65, -0.02, -Math.sin(blade.rotation.y) * 0.65);
+                ceilingFan.add(blade);
+            }
+            scene.add(ceilingFan);
+
+            // Partikel Cahaya Halus
+            const moteGeo = new THREE.SphereGeometry(0.022, 8, 8);
+            const moteMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.4 });
+            for (let m = 0; m < 22; m++) {
+                const mote = new THREE.Mesh(moteGeo, moteMat);
+                mote.position.set(
+                    (Math.random() - 0.5) * 14,
+                    0.8 + Math.random() * 2.8,
+                    (Math.random() - 0.5) * 11
+                );
+                scene.add(mote);
+                floatingMotes.push({
+                    mesh: mote,
+                    baseY: mote.position.y,
+                    speed: 0.5 + Math.random() * 0.6,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        // ==========================================
+        // INISIALISASI SCENE, KAMERA & PENCAHAYAAN
+        // ==========================================
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xdbeafe);
+            scene.fog = new THREE.FogExp2(0xdbeafe, 0.015);
+
+            camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.1, 100);
+            camera.position.copy(targetCamPos);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.06;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.04;
+            controls.minDistance = 4;
+            controls.maxDistance = 28;
+            controls.target.copy(targetLookAt);
+
+            controls.addEventListener('start', () => {
+                isTransitioningCamera = false;
+            });
+
+            // Pencahayaan
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.56);
+            scene.add(ambientLight);
+
+            hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0xcbd5e1, 0.52);
+            scene.add(hemiLight);
+
+            dirLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+            dirLight.position.set(-10, 16, 10);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 2;
+            dirLight.shadow.camera.far = 38;
+            const d = 12;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            dirLight.shadow.bias = -0.0005;
+            scene.add(dirLight);
+
+            warmLamp1 = new THREE.PointLight(0xffedd5, 0.45, 11);
+            warmLamp1.position.set(-3.5, 3.4, -0.5);
+            scene.add(warmLamp1);
+
+            warmLamp2 = new THREE.PointLight(0xfef3c7, 0.45, 11);
+            warmLamp2.position.set(4.0, 3.4, 2.8);
+            scene.add(warmLamp2);
+
+            bossSuiteLight = new THREE.PointLight(0xfde68a, 0.65, 10);
+            bossSuiteLight.position.set(4.8, 3.3, -4.2);
+            scene.add(bossSuiteLight);
+
+            serverGlowLight = new THREE.PointLight(0x38bdf8, 0.45, 6);
+            serverGlowLight.position.set(-1.6, 1.5, 5.0);
+            scene.add(serverGlowLight);
+
+            buildVirtualOfficeScene();
+            setupCharacterRaycaster();
+            renderDashboardUI();
+            restoreSavedSupabase();
+
+            window.addEventListener('resize', onWindowResize);
+            startActivityTicker();
+        }
+
+        // ==========================================
+        // INTERAKSI KLIK KARAKTER 3D (RAYCASTER)
+        // ==========================================
+        function setupCharacterRaycaster() {
+            const raycaster = new THREE.Raycaster();
+            const pointer = new THREE.Vector2();
+            let downPos = { x: 0, y: 0 };
+
+            renderer.domElement.addEventListener('pointerdown', (e) => {
+                downPos = { x: e.clientX, y: e.clientY };
+            });
+
+            renderer.domElement.addEventListener('pointerup', (e) => {
+                // Abaikan jika user sedang menggeser (drag) kamera OrbitControls
+                if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
+
+                const rect = renderer.domElement.getBoundingClientRect();
+                pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+                raycaster.setFromCamera(pointer, camera);
+                const hits = raycaster.intersectObjects(clickableCharacters, true);
+                if (hits.length > 0) {
+                    let obj = hits[0].object;
+                    while (obj && !obj.userData?.agentId) {
+                        obj = obj.parent;
+                    }
+                    if (obj && obj.userData?.agentId) {
+                        focusAgentFrom3D(obj.userData.agentId);
+                    }
+                }
+            });
+        }
+
+        function focusAgentFrom3D(agentId) {
+            const agent = officeTeamState.find(a => a.id === agentId);
+            if (!agent) return;
+
+            // Buka panel dashboard jika sedang tertutup & pindah ke tab Agen
+            const drawer = document.getElementById('command-drawer');
+            if (drawer.classList.contains('translate-x-[120%]')) {
+                toggleDashboardDrawer();
+            }
+            switchDashboardTab('agents');
+            setCameraPreset(agent.camera, null);
+            showToast(`Fokus ke ${agent.name}: ${agent.task}`);
+        }
+
+        // ==========================================
+        // KONTROL DASHBOARD UI, APPROVAL & SIKLUS OTOMATIS
+        // ==========================================
+        function toggleDashboardDrawer() {
+            const drawer = document.getElementById('command-drawer');
+            const btn = document.getElementById('btn-toggle-dashboard');
+            const isHidden = drawer.classList.contains('translate-x-[120%]');
+            if (isHidden) {
+                drawer.classList.remove('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+                drawer.classList.add('translate-x-0', 'opacity-100');
+                btn.classList.add('active');
+            } else {
+                drawer.classList.add('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+                drawer.classList.remove('translate-x-0', 'opacity-100');
+                btn.classList.remove('active');
+            }
+        }
+
+        function switchDashboardTab(tabName) {
+            ['agents', 'approvals', 'logs'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
+                const btn = document.getElementById(`tab-btn-${t}`);
+                if (t === tabName) {
+                    btn.classList.add('bg-sky-500', 'text-white');
+                    btn.classList.remove('text-slate-300');
+                } else {
+                    btn.classList.remove('bg-sky-500', 'text-white');
+                    btn.classList.add('text-slate-300');
+                }
+            });
+        }
+
+        function renderDashboardUI() {
+            // Update Metrik Atas
+            document.getElementById('metric-revenue').textContent = `$${publisherMetrics.revenue.toFixed(2)}`;
+            document.getElementById('metric-rpm').textContent = `$${publisherMetrics.rpm.toFixed(2)}`;
+            document.getElementById('metric-ctr').textContent = `${publisherMetrics.ctr.toFixed(2)}%`;
+            document.getElementById('metric-articles').textContent = publisherMetrics.articles;
+
+            // Render Daftar 8 Karakter
+            const agentsContainer = document.getElementById('agents-list-container');
+            agentsContainer.innerHTML = officeTeamState.map(ag => `
+                <div onclick="setCameraPreset('${ag.camera}', null)" class="p-3 rounded-2xl bg-slate-900/75 hover:bg-slate-800/90 border border-white/10 hover:border-sky-400/40 transition cursor-pointer">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-white">${ag.name}</span>
+                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/20">${ag.status}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">${ag.role}</div>
+                    <div class="text-[11px] text-slate-200 mt-1.5 leading-snug">${ag.task}</div>
+                    <div class="mt-2 pt-1.5 border-t border-white/5 flex items-center justify-between text-[10px]">
+                        <span class="text-sky-300 font-semibold">${ag.kpi}</span>
+                        <span class="text-slate-400">🎥 Sorot 3D &rarr;</span>
+                    </div>
+                </div>
+            `).join('');
+
+            // Render Boss Approvals
+            document.getElementById('approval-badge').textContent = bossApprovalsList.length;
+            const appContainer = document.getElementById('approvals-list-container');
+            if (bossApprovalsList.length === 0) {
+                appContainer.innerHTML = `<div class="text-center py-6 text-xs text-slate-400">Semua usulan tim sudah disetujui Bos! 🎉</div>`;
+            } else {
+                appContainer.innerHTML = bossApprovalsList.map(item => `
+                    <div class="p-3 rounded-2xl bg-slate-900/80 border border-amber-400/25 space-y-2">
+                        <div class="flex items-center justify-between text-[10px]">
+                            <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold">${item.category}</span>
+                            <span class="text-emerald-400 font-bold">Est: ${item.estRpm}</span>
+                        </div>
+                        <div class="text-xs font-bold text-white">${item.title}</div>
+                        <div class="text-[11px] text-slate-400">Diajukan oleh: ${item.by}</div>
+                        <div class="grid grid-cols-3 gap-1.5 pt-1">
+                            <button onclick="openArticlePreview('${item.id}')" class="py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/30 font-semibold text-[11px] cursor-pointer">👁️ Baca</button>
+                            <button onclick="handleBossDecision('${item.id}', true)" class="py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] cursor-pointer">✅ Approve</button>
+                            <button onclick="handleBossDecision('${item.id}', false)" class="py-1.5 rounded-xl bg-slate-800 hover:bg-rose-500/30 text-slate-300 hover:text-rose-200 font-semibold text-[11px] cursor-pointer">✕ Revisi</button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            // Render Live Logs
+            const logsContainer = document.getElementById('logs-list-container');
+            logsContainer.innerHTML = activityLogsList.map(log => `
+                <div class="p-2.5 rounded-xl bg-slate-900/70 border border-white/10 text-[11px]">
+                    <div class="flex items-center justify-between text-[10px] text-slate-400 mb-0.5">
+                        <span class="font-bold text-sky-300">${log.agent}</span>
+                        <span>${log.time}</span>
+                    </div>
+                    <div class="text-slate-200 leading-snug">${log.msg}</div>
+                </div>
+            `).join('');
+        }
+
+        async function handleBossDecision(approvalId, isApproved) {
+            const item = bossApprovalsList.find(a => a.id === approvalId);
+            if (!item) return;
+
+            bossApprovalsList = bossApprovalsList.filter(a => a.id !== approvalId);
+
+            if (isApproved) {
+                publisherMetrics.articles += 1;
+                publisherMetrics.revenue += 12.40;
+                publisherMetrics.rpm = +(publisherMetrics.rpm + 0.25).toFixed(2);
+                addOfficeLog('👑 Bos (Approved)', `Menyetujui "${item.title}" — Mengirim perintah publish ke backend!`);
+                showToast(`✅ Disetujui Bos! Memproses publikasi...`);
+
+                // Panggil Vercel Backend API untuk auto-publish ke WordPress/CMS jika tersedia
+                try {
+                    const res = await fetch('/api/agent-cycle', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            action: 'publish',
+                            approvalId: item.id,
+                            title: item.title,
+                            content: item.content || item.title
+                        })
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.publishedUrl) {
+                            addOfficeLog('🚀 Agen 3 (CMS Live)', `Artikel resmi terbit di: ${data.publishedUrl}`);
+                        }
+                    }
+                } catch (e) {
+                    // Tetap berjalan mulus di mode preview lokal
+                }
+            } else {
+                addOfficeLog('👑 Bos (Revisi)', `Meminta AI Manager merevisi "${item.title}".`);
+                showToast(`🔄 Dikembalikan ke AI Manager untuk revisi.`);
+            }
+
+            // Sinkronkan ke Supabase jika terhubung
+            if (supabaseClient) {
+                try {
+                    await supabaseClient.from('boss_approvals').update({ status: isApproved ? 'approved' : 'rejected' }).eq('id', approvalId);
+                } catch (err) {
+                    console.warn('Supabase sync info:', err);
+                }
+            }
+
+            renderDashboardUI();
+        }
+
+        function openArticlePreview(approvalId) {
+            const item = bossApprovalsList.find(a => a.id === approvalId);
+            if (!item) return;
+            document.getElementById('preview-art-cat').textContent = `${item.category} • Est: ${item.estRpm}`;
+            document.getElementById('preview-art-title').textContent = item.title;
+            document.getElementById('preview-art-body').textContent = item.content || 'Draf konten siap diterbitkan oleh Agen 2.';
+            const modal = document.getElementById('article-preview-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeArticlePreview() {
+            const modal = document.getElementById('article-preview-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function toggleAutoPilot() {
+            autoPilotRunning = !autoPilotRunning;
+            const btn = document.getElementById('btn-autopilot');
+            const label = document.getElementById('engine-state-label');
+            if (autoPilotRunning) {
+                btn.textContent = '⏸️ Jeda Auto-Pilot';
+                label.textContent = 'AUTO-PILOT ON';
+                label.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold';
+                showToast('▶️ Auto-Pilot kantor virtual diaktifkan kembali.');
+            } else {
+                btn.textContent = '▶️ Lanjut Auto-Pilot';
+                label.textContent = 'PAUSED';
+                label.className = 'text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold';
+                showToast('⏸️ Auto-Pilot dijeda sementara oleh Bos.');
+            }
+        }
+
+        function addOfficeLog(agent, msg) {
+            activityLogsList.unshift({ time: 'Baru saja', agent, msg });
+            if (activityLogsList.length > 25) activityLogsList.pop();
+            const ticker = document.getElementById('activity-ticker');
+            if (ticker) ticker.textContent = `${agent}: ${msg}`;
+        }
+
+        async function triggerBossCycle() {
+            const btn = document.getElementById('btn-run-cycle');
+            const nicheInput = document.getElementById('boss-niche-input');
+            const customNiche = nicheInput ? nicheInput.value.trim() : '';
+
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = '⏳ Agen AI Bekerja...';
+            }
+
+            try {
+                // 1. Panggil Real Vercel Serverless Function (/api/agent-cycle) yang menjalankan Gemini AI
+                const response = await fetch('/api/agent-cycle', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'generate',
+                        niche: customNiche || 'Enterprise Cloud Security & AI FinTech'
+                    })
+                });
+
+                if (response.ok) {
+                    const result = await response.json();
+                    if (result && result.draft) {
+                        bossApprovalsList.unshift({
+                            id: result.draft.id || ('app-' + Date.now()),
+                            title: result.draft.title,
+                            category: result.draft.category || 'Real Gemini AI Pipeline',
+                            estRpm: result.draft.est_rpm || '$14.50',
+                            by: '🤖 AI Manager + Agen 1 & 2 (Live AI)',
+                            content: result.draft.content
+                        });
+                        publisherMetrics.revenue = +(publisherMetrics.revenue + 4.20).toFixed(2);
+                        addOfficeLog('🤖 AI Manager (Live)', `Draf nyata selesai dibuat oleh Gemini AI: "${result.draft.title}"`);
+                        renderDashboardUI();
+                        switchDashboardTab('approvals');
+                        showToast(`✅ Draf artikel nyata dari Gemini AI siap disetujui Bos!`);
+                        return;
+                    }
+                }
+                throw new Error('Fallback ke local engine');
+            } catch (err) {
+                // 2. Fallback cerdas jika masih dibuka di sandbox lokal sebelum deploy ke Vercel
+                const picked = customNiche || [
+                    'Cloud Security & Enterprise SaaS',
+                    'Personal Wealth & Digital Banking',
+                    'AI Productivity Tools untuk Bisnis',
+                    'Asuransi Kesehatan & Investasi Syariah'
+                ][Math.floor(Math.random() * 4)];
+                const addedRev = +(2.4 + Math.random() * 4.8).toFixed(2);
+
+                publisherMetrics.revenue = +(publisherMetrics.revenue + addedRev).toFixed(2);
+                publisherMetrics.articles += 1;
+                publisherMetrics.ctr = +(3.2 + Math.random() * 0.6).toFixed(2);
+
+                bossApprovalsList.unshift({
+                    id: 'app-' + Date.now(),
+                    title: `Panduan Lengkap ${picked}: Strategi & Analisis Pasar`,
+                    category: 'AI Auto-Pipeline',
+                    estRpm: `$${(11.5 + Math.random() * 4).toFixed(2)}`,
+                    by: '🤖 AI Manager',
+                    content: `Ringkasan Eksekutif (${picked}):\n\n1. Analisis Kata Kunci High-CPC\nAgen 1 menemukan volume pencarian tinggi dengan kompetisi moderat dan nilai klik premium.\n\n2. Struktur Artikel Pilar SEO\nAgen 2 menyusun kerangka H1-H3 lengkap dengan FAQ terstruktur untuk memaksimalkan waktu baca dan penayangan iklan.`
+                });
+
+                addOfficeLog('🤖 AI Manager', `Siklus selesai: Draf "${picked}" siap di tab Approval (+$${addedRev}).`);
+                renderDashboardUI();
+                showToast(`⚡ Siklus AI selesai! Cek tab Approval untuk membaca draf.`);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = '⚡ Jalankan Siklus AI';
+                }
+            }
+        }
+
+        // ==========================================
+        // INTEGRASI SUPABASE REALTIME & MODAL DEPLOY
+        // ==========================================
+        function openDeployModal() {
+            const modal = document.getElementById('deploy-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeDeployModal() {
+            const modal = document.getElementById('deploy-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function restoreSavedSupabase() {
+            try {
+                const savedUrl = localStorage.getItem('hq_supabase_url');
+                const savedKey = localStorage.getItem('hq_supabase_key');
+                if (savedUrl && savedKey) {
+                    document.getElementById('input-sb-url').value = savedUrl;
+                    document.getElementById('input-sb-key').value = savedKey;
+                    initSupabaseClient(savedUrl, savedKey, true);
+                }
+            } catch (e) {
+                // Abaikan jika localStorage dibatasi sandbox
+            }
+        }
+
+        function connectSupabase() {
+            const url = document.getElementById('input-sb-url').value.trim();
+            const key = document.getElementById('input-sb-key').value.trim();
+            if (!url || !key) {
+                showToast('⚠️ Masukkan Supabase Project URL dan Anon Key terlebih dahulu.');
+                return;
+            }
+            try {
+                localStorage.setItem('hq_supabase_url', url);
+                localStorage.setItem('hq_supabase_key', key);
+            } catch (e) {}
+            initSupabaseClient(url, key, false);
+        }
+
+        function disconnectSupabase() {
+            supabaseClient = null;
+            try {
+                localStorage.removeItem('hq_supabase_url');
+                localStorage.removeItem('hq_supabase_key');
+            } catch (e) {}
+            document.getElementById('input-sb-url').value = '';
+            document.getElementById('input-sb-key').value = '';
+            document.getElementById('db-mode-badge').textContent = 'Autonomous Engine';
+            document.getElementById('db-mode-badge').className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30';
+            document.getElementById('sb-connection-msg').textContent = 'Status: Koneksi Supabase direset ke mode lokal.';
+            showToast('Koneksi Supabase direset ke mode lokal.');
+        }
+
+        async function initSupabaseClient(url, key, silent = false) {
+            try {
+                if (!window.supabase) {
+                    throw new Error('SDK Supabase belum termuat.');
+                }
+                supabaseClient = window.supabase.createClient(url, key);
+
+                // Subscribe ke perubahan Realtime pada tabel office_logs & boss_approvals
+                supabaseClient
+                    .channel('virtual-office-realtime')
+                    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'office_logs' }, payload => {
+                        const row = payload.new;
+                        if (row && row.agent_name && row.message) {
+                            activityLogsList.unshift({ time: 'Live DB', agent: row.agent_name, msg: row.message });
+                            renderDashboardUI();
+                        }
+                    })
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'boss_approvals' }, () => {
+                        syncApprovalsFromSupabase();
+                    })
+                    .subscribe();
+
+                // Seed awal data agen jika tabel masih kosong
+                const { error } = await supabaseClient.from('office_agents').upsert(
+                    officeTeamState.map(a => ({
+                        id: a.id,
+                        name: a.name,
+                        role: a.role,
+                        status: a.status,
+                        current_task: a.task,
+                        kpi_label: 'KPI',
+                        kpi_value: a.kpi
+                    })),
+                    { onConflict: 'id' }
+                );
+
+                if (error) throw error;
+
+                document.getElementById('db-mode-badge').textContent = 'Supabase Realtime Live';
+                document.getElementById('db-mode-badge').className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+                document.getElementById('sb-connection-msg').textContent = 'Status: ✅ Terhubung ke Supabase Realtime!';
+                if (!silent) showToast('✅ Berhasil terhubung ke Supabase Realtime!');
+            } catch (err) {
+                supabaseClient = null;
+                document.getElementById('sb-connection-msg').textContent = `Gagal terhubung: ${err.message || 'Periksa URL/Key & jalankan SQL'}`;
+                if (!silent) showToast('❌ Gagal koneksi Supabase. Pastikan SQL Schema sudah dijalankan.');
+            }
+        }
+
+        async function syncApprovalsFromSupabase() {
+            if (!supabaseClient) return;
+            const { data } = await supabaseClient.from('boss_approvals').select('*').eq('status', 'pending');
+            if (data && data.length > 0) {
+                bossApprovalsList = data.map(d => ({
+                    id: d.id,
+                    title: d.title,
+                    category: d.category,
+                    estRpm: d.est_rpm || '$10.00',
+                    by: d.submitted_by || 'AI Manager'
+                }));
+                renderDashboardUI();
+            }
+        }
+
+        function copyTextFromEl(elementId, btnEl) {
+            const el = document.getElementById(elementId);
+            if (!el) return;
+            const temp = document.createElement('textarea');
+            temp.value = el.textContent;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            document.body.removeChild(temp);
+
+            const orig = btnEl.textContent;
+            btnEl.textContent = '✅ Tersalin!';
+            setTimeout(() => { btnEl.textContent = orig; }, 1800);
+            showToast('Kode berhasil disalin ke clipboard!');
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const box = document.getElementById('toast-box');
+            const text = document.getElementById('toast-text');
+            if (!box || !text) return;
+            text.textContent = msg;
+            box.classList.remove('opacity-0', 'translate-y-2');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.add('opacity-0', 'translate-y-2');
+            }, 3200);
+        }
+
+        // ==========================================
+        // KONTROL SUASANA & PRESET KAMERA
+        // ==========================================
+        function toggleAutoOrbit() {
+            autoOrbitEnabled = !autoOrbitEnabled;
+            controls.autoRotate = autoOrbitEnabled;
+            controls.autoRotateSpeed = 0.85;
+            const btn = document.getElementById('btn-auto-orbit');
+            if (autoOrbitEnabled) {
+                btn.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+            }
+        }
+
+        function setLightingMode(mode) {
+            const btnDay = document.getElementById('btn-day');
+            const btnNight = document.getElementById('btn-night');
+
+            if (mode === 'day') {
+                btnDay.classList.add('active');
+                btnNight.classList.remove('active');
+                scene.background = new THREE.Color(0xdbeafe);
+                scene.fog.color = new THREE.Color(0xdbeafe);
+                ambientLight.intensity = 0.56;
+                hemiLight.intensity = 0.52;
+                dirLight.intensity = 1.15;
+                dirLight.color.setHex(0xfffbeb);
+                warmLamp1.intensity = 0.45;
+                warmLamp2.intensity = 0.45;
+                bossSuiteLight.intensity = 0.65;
+                windowPanes.forEach(p => {
+                    p.material.color.setHex(0xbae6fd);
+                    p.material.opacity = 0.28;
+                });
+            } else {
+                btnNight.classList.add('active');
+                btnDay.classList.remove('active');
+                scene.background = new THREE.Color(0x0b1120);
+                scene.fog.color = new THREE.Color(0x0b1120);
+                ambientLight.intensity = 0.26;
+                hemiLight.intensity = 0.24;
+                dirLight.intensity = 0.35;
+                dirLight.color.setHex(0x93c5fd);
+                warmLamp1.intensity = 1.15;
+                warmLamp2.intensity = 1.15;
+                bossSuiteLight.intensity = 1.35;
+                windowPanes.forEach(p => {
+                    p.material.color.setHex(0x1e293b);
+                    p.material.opacity = 0.55;
+                });
+            }
+        }
+
+        function setCameraPreset(preset, btnEl) {
+            document.querySelectorAll('.cam-btn').forEach(b => {
+                if (b.id !== 'btn-day' && b.id !== 'btn-night' && b.id !== 'btn-auto-orbit') {
+                    b.classList.remove('active');
+                }
+            });
+            if (btnEl) btnEl.classList.add('active');
+
+            cameraMode = preset;
+            isTransitioningCamera = true;
+
+            switch (preset) {
+                case 'overview':
+                    targetCamPos.set(12.5, 10.5, 13.5);
+                    targetLookAt.set(0, 1.0, 0);
+                    break;
+                case 'boss':
+                    // Sorot langsung ke dalam Executive Glass Suite (Bos & AI Manager)
+                    targetCamPos.set(2.2, 3.6, 1.8);
+                    targetLookAt.set(4.8, 1.2, -4.6);
+                    break;
+                case 'workstations':
+                    targetCamPos.set(-3.6, 5.2, 6.2);
+                    targetLookAt.set(-3.6, 0.9, -0.4);
+                    break;
+                case 'meeting':
+                    targetCamPos.set(7.8, 4.4, 7.6);
+                    targetLookAt.set(4.0, 0.9, 3.2);
+                    break;
+                case 'pantry':
+                    targetCamPos.set(-4.2, 3.8, 9.6);
+                    targetLookAt.set(-3.8, 1.0, 5.4);
+                    break;
+                case 'follow':
+                    isTransitioningCamera = false;
+                    break;
+            }
+        }
+
+        // ==========================================
+        // TICKER AKTIVITAS KANTOR PUBLISHER IKLAN
+        // ==========================================
+        function startActivityTicker() {
+            const activities = [
+                { agent: '👑 Bos & 🤖 AI Manager', msg: 'Menyetujui strategi High-CPC di Executive Suite...' },
+                { agent: '🔍 Agen 1 (SEO)', msg: 'Menemukan 18 kata kunci finance dengan eCPM $14.20...' },
+                { agent: '✍️ Agen 2 (Writer)', msg: 'Menerbitkan 4 artikel pilar lolos kurasi kebijakan...' },
+                { agent: '🚀 Agen 3 (Traffic)', msg: 'Kampanye distribusi sosial meningkatkan sesi +34%...' },
+                { agent: '💰 Agen 4 (AdOps)', msg: 'Optimasi Header Bidding menaikkan RPM halaman ke $8.75...' },
+                { agent: '🛡️ Agen 5 (Policy Guard)', msg: 'Audit IVT & Brand Safety 100% aman di semua domain...' },
+                { agent: '📈 Agen 6 (Analytics)', msg: 'Sinkronisasi laporan pendapatan harian ke layar Bos...' }
+            ];
+            let idx = 0;
+            setInterval(() => {
+                if (!autoPilotRunning) return;
+                idx = (idx + 1) % activities.length;
+                const act = activities[idx];
+                publisherMetrics.revenue = +(publisherMetrics.revenue + 0.35).toFixed(2);
+                addOfficeLog(act.agent, act.msg);
+                renderDashboardUI();
+            }, 4500);
+        }
+
+        // ==========================================
+        // UPDATE ANIMASI REAL-TIME SETIAP FRAME
+        // ==========================================
+        function updateDynamicScreens(elapsed) {
+            animatedScreens.forEach(scr => {
+                const { ctx, canvas, texture, type, accentColor, phase } = scr;
+                const w = canvas.width;
+                const h = canvas.height;
+
+                ctx.fillStyle = '#090d16';
+                ctx.fillRect(0, 0, w, h);
+
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(0, 0, w, 22);
+                ctx.fillStyle = accentColor;
+                ctx.beginPath();
+                ctx.arc(14, 11, 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (type === 'code') {
+                    for (let row = 0; row < 8; row++) {
+                        const y = 34 + row * 19;
+                        const indent = (row % 3) * 18;
+                        const barW = 60 + Math.sin(elapsed * 3 + row + phase) * 35 + ((row * 29) % 90);
+                        ctx.fillStyle = row % 2 === 0 ? accentColor : '#64748b';
+                        ctx.fillRect(16 + indent, y, Math.max(24, barW), 9);
+                    }
+                } else if (type === 'chart') {
+                    ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+                    ctx.lineWidth = 1;
+                    for (let gy = 45; gy < h; gy += 32) {
+                        ctx.beginPath();
+                        ctx.moveTo(15, gy);
+                        ctx.lineTo(w - 15, gy);
+                        ctx.stroke();
+                    }
+                    const cols = 8;
+                    const barSpacing = (w - 40) / cols;
+                    for (let c = 0; c < cols; c++) {
+                        const val = 35 + Math.abs(Math.sin(elapsed * 2.2 + c * 0.8 + phase)) * 105;
+                        ctx.fillStyle = c === cols - 1 ? '#38bdf8' : accentColor;
+                        ctx.fillRect(24 + c * barSpacing, h - 16 - val, barSpacing * 0.62, val);
+                    }
+                } else if (type === 'board') {
+                    // Dashboard Strategi Ad Publisher di layar Bos & Smartboard
+                    ctx.strokeStyle = accentColor;
+                    ctx.lineWidth = 3.5;
+                    ctx.beginPath();
+                    for (let x = 20; x < w - 20; x += 12) {
+                        const y = 105 + Math.sin(x * 0.04 + elapsed * 2.5 + phase) * 32;
+                        if (x === 20) ctx.moveTo(x, y);
+                        else ctx.lineTo(x, y);
+                    }
+                    ctx.stroke();
+
+                    for (let k = 0; k < 3; k++) {
+                        ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+                        ctx.fillRect(20 + k * 95, 148, 84, 38);
+                        ctx.fillStyle = k === 0 ? '#22c55e' : accentColor;
+                        ctx.fillRect(28 + k * 95, 160, 48 + Math.sin(elapsed * 2 + k) * 14, 10);
+                    }
+                }
+
+                texture.needsUpdate = true;
+            });
+        }
+
+        function updateAnimations(delta, elapsed) {
+            // 1. Animasi 4 Agen duduk mengetik aktif di meja masing-masing
+            seatedAgents.forEach((ag, i) => {
+                const t = elapsed * 9 + ag.phase;
+                ag.leftArmPivot.rotation.x = -0.95 + Math.sin(t) * 0.08;
+                ag.rightArmPivot.rotation.x = -0.95 + Math.cos(t * 1.15) * 0.08;
+                ag.headGroup.rotation.y = Math.sin(elapsed * 0.9 + i * 1.7) * 0.16;
+                ag.headGroup.rotation.x = 0.06 + Math.sin(elapsed * 1.6 + i) * 0.04;
+            });
+
+            // 2. Animasi Bos di Executive Suite memantau & memberi arahan
+            if (bossCharacter) {
+                bossCharacter.headGroup.rotation.y = Math.sin(elapsed * 0.65) * 0.22;
+                bossCharacter.rightArmPivot.rotation.x = -0.75 + Math.sin(elapsed * 1.8) * 0.14;
+                bossCharacter.leftArmPivot.rotation.x = -0.85 + Math.cos(elapsed * 1.4) * 0.08;
+            }
+
+            // 3. Animasi AI Manager & 2 Agen Lapangan berjalan otomatis (bebas tabrakan)
+            roamingAgents.forEach((ra, idx) => {
+                const target = ra.waypoints[ra.currentWp];
+                const pos = ra.char.group.position;
+                const dx = target.x - pos.x;
+                const dz = target.z - pos.z;
+                const dist = Math.hypot(dx, dz);
+
+                if (dist > 0.14) {
+                    const step = Math.min(dist, ra.speed * delta);
+                    pos.x += (dx / dist) * step;
+                    pos.z += (dz / dist) * step;
+
+                    // Jaga jarak aman antar agen yang sedang berjalan agar tidak saling menabrak
+                    for (let j = 0; j < roamingAgents.length; j++) {
+                        if (idx === j) continue;
+                        const otherPos = roamingAgents[j].char.group.position;
+                        const adx = pos.x - otherPos.x;
+                        const adz = pos.z - otherPos.z;
+                        const aDist = Math.hypot(adx, adz);
+                        if (aDist > 0.001 && aDist < 0.72) {
+                            const push = (0.72 - aDist) * 0.5;
+                            pos.x += (adx / aDist) * push;
+                            pos.z += (adz / aDist) * push;
+                        }
+                    }
+
+                    // Pastikan tidak menembus dinding sekat kaca maupun furnitur
+                    resolveAgentCollision(pos, 0.34);
+
+                    // Rotasi tubuh menghadap arah jalan secara halus
+                    const desiredAngle = Math.atan2(dx, dz);
+                    let angleDiff = desiredAngle - ra.char.group.rotation.y;
+                    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+                    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+                    ra.char.group.rotation.y += angleDiff * Math.min(1, delta * 10);
+
+                    const walkCycle = elapsed * (ra.isAIManager ? 8.2 : 7.0) + ra.char.phase;
+                    ra.char.leftLegPivot.rotation.x = Math.sin(walkCycle) * 0.52;
+                    ra.char.rightLegPivot.rotation.x = -Math.sin(walkCycle) * 0.52;
+                    ra.char.leftArmPivot.rotation.x = -Math.sin(walkCycle) * 0.42;
+                    ra.char.rightArmPivot.rotation.x = Math.sin(walkCycle) * 0.42;
+                    ra.char.group.position.y = Math.abs(Math.sin(walkCycle)) * 0.035;
+                } else {
+                    ra.char.leftLegPivot.rotation.x *= 0.85;
+                    ra.char.rightLegPivot.rotation.x *= 0.85;
+                    ra.char.leftArmPivot.rotation.x = -0.35 + Math.sin(elapsed * 3.8) * 0.22;
+                    ra.char.rightArmPivot.rotation.x = -0.25 + Math.cos(elapsed * 3.2) * 0.18;
+                    ra.char.group.position.y = 0;
+
+                    ra.pauseTimer -= delta;
+                    if (ra.pauseTimer <= 0) {
+                        ra.currentWp = (ra.currentWp + 1) % ra.waypoints.length;
+                        ra.pauseTimer = 1.6 + Math.random() * 1.4;
+                    }
+                }
+            });
+
+            // 4. Gelembung status melayang & kipas plafon
+            floatingBubbles.forEach(b => {
+                b.sprite.position.y = b.baseY + Math.sin(elapsed * 2.4 + b.phase) * 0.065;
+            });
+
+            if (ceilingFan) ceilingFan.rotation.y += delta * 2.4;
+
+            if (printerHead) {
+                printerHead.position.x = 1.05 + Math.sin(elapsed * 3.5) * 0.14;
+                printerHead.position.z = Math.cos(elapsed * 2.3) * 0.11;
+            }
+
+            coffeeSteamParticles.forEach(p => {
+                const cycle = (elapsed * p.speed + p.offset) % 1;
+                p.mesh.position.y = p.baseY + cycle * 0.65;
+                p.mesh.scale.setScalar(0.6 + cycle * 0.9);
+                p.mesh.material.opacity = (1 - cycle) * 0.52;
+            });
+
+            cityClouds.forEach(c => {
+                c.mesh.position.z += c.speed * delta;
+                if (c.mesh.position.z > 8) c.mesh.position.z = -8;
+            });
+
+            floatingMotes.forEach(m => {
+                m.mesh.position.y = m.baseY + Math.sin(elapsed * m.speed + m.phase) * 0.18;
+            });
+
+            // 5. Kamera halus
+            if (cameraMode === 'follow' && aiManagerCharacter) {
+                const targetPos = aiManagerCharacter.group.position;
+                const desiredCam = new THREE.Vector3(targetPos.x + 3.4, 3.4, targetPos.z + 4.2);
+                camera.position.lerp(desiredCam, 0.045);
+                controls.target.lerp(new THREE.Vector3(targetPos.x, 1.15, targetPos.z), 0.08);
+            } else if (isTransitioningCamera) {
+                camera.position.lerp(targetCamPos, 0.06);
+                controls.target.lerp(targetLookAt, 0.06);
+                if (camera.position.distanceTo(targetCamPos) < 0.06) {
+                    isTransitioningCamera = false;
+                }
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = Math.min(clock.getDelta(), 0.1);
+            const elapsed = clock.getElapsedTime();
+
+            updateDynamicScreens(elapsed);
+            updateAnimations(delta, elapsed);
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('canvas-container');
+            if (!container) return;
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        window.onload = function () {
+            init();
+            animate();
+        };
+    </script>
+</body>
+</html>
