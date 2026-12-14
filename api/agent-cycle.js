@@ -109,29 +109,51 @@ Balas HANYA dalam format JSON valid tanpa markdown backticks seperti ini:
   "content": "Isi lengkap artikel..."
 }`;
 
-        const geminiRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    contents: [{ parts: [{ text: prompt }] }],
-                    generationConfig: {
-                        temperature: 0.7,
-                        responseMimeType: 'application/json'
-                    }
-                })
-            }
-        );
+        // Sistem fallback otomatis antar model Gemini agar bebas error 404 NOT_FOUND
+        const candidateModels = [
+            'gemini-3.5-flash-lite',
+            'gemini-3-flash-preview',
+            'gemini-2.5-flash',
+            'gemini-flash-latest'
+        ];
 
-        if (!geminiRes.ok) {
-            const errText = await geminiRes.text();
-            throw new Error(`Gemini API error: ${errText}`);
+        let geminiJson = null;
+        let lastApiError = '';
+
+        for (const modelName of candidateModels) {
+            const geminiRes = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${GEMINI_API_KEY}`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }],
+                        generationConfig: {
+                            temperature: 0.7,
+                            responseMimeType: 'application/json'
+                        }
+                    })
+                }
+            );
+
+            if (geminiRes.ok) {
+                geminiJson = await geminiRes.json();
+                break;
+            } else {
+                lastApiError = await geminiRes.text();
+                if (geminiRes.status !== 404) {
+                    throw new Error(`Gemini API error (${modelName}): ${lastApiError}`);
+                }
+            }
         }
 
-        const geminiJson = await geminiRes.json();
+        if (!geminiJson) {
+            throw new Error(`Semua model Gemini mengembalikan 404. Detail terakhir: ${lastApiError}`);
+        }
+
         const rawText = geminiJson?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-        const parsedDraft = JSON.parse(rawText);
+        const cleanJsonText = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+        const parsedDraft = JSON.parse(cleanJsonText);
 
         let savedRecord = {
             id: 'app-' + Date.now(),
